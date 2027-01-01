@@ -12,6 +12,7 @@ ram_layout = "packed"
 ble = true
 ble_stack = "own"              # (the GPL cannot be linked with JieLi's binary radio library)
 bt_audio = true                # with APP_BT_RECEIVER (app.h): in, from a phone; BT: AUDIO in the settings
+vendored = ["bt/sbc_dec"]      # (Android's SBC decoder, unchanged: its constants look like register addresses to the check)
 usb_host = true                # a setting, never saved: every start is an ordinary USB device
 usb_audio_in = true
 usb_audio_out = true
