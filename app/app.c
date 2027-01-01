@@ -77,10 +77,11 @@ static const factory_t FACTORY[] = {
     {"FIRST TOUCH", 1, {P_SEED, 1, P_RMIX, 40, P_SIZE, 84, END}},
     {"WET STONE", 1, {P_SEED, 2, P_WMIX, 92, P_WSHIFT, 9, P_SIZE, 60, P_RMIX, 46, P_DENS, 48, P_TWGAIN, 24, END}},
     {"SLOW BREATH", 1, {P_SEED, 3, P_SWELL, 50, P_SIZE, 104, P_TWPHASE, 30, P_TWGAIN, -40, P_RMIX, 64, P_TWPAT, 4, END}},
-    {"SEED PODS", 1, {P_SEED, 4, P_SIZE, 24, P_SHAPE, 14, P_SCAT, 60, P_DENS, 40, P_RMIX, 50, P_TWPAT, 1, P_TWGAIN, 50, END}},
+    {"SEED PODS", 1, {P_SEED, 4, P_SIZE, 24, P_SHAPE, 22, P_SCAT, 60, P_DENS, 84, P_RMIX, 50, P_TWPAT, 1, P_TWGAIN, 50, END}},
     {"PULLED GUT", 1, {P_SEED, 5, P_GRIP, 90, P_GIVE, 90, P_TENSION, 20, P_SIZE, 64, P_DRIVE, 34, END}},
     {"MYCELIUM", 1, {P_SEED, 6, P_SMIX, 74, P_SFOCUS, 70, P_SSLIDE, 90, P_SSHIFT, 12, P_RMIX, 70, P_SIZE, 90, END}},
     {"VOWEL ROOT", 1, {P_SEED, 1, P_VMIX, 100, P_VDECAY, 60, P_VFORM, 10, P_RMIX, 36, P_DENS, 80, END}},
+    {"PLAIN SAW", 1, {P_SEED, 9, P_GATE, 1, P_ATK, 12, P_REL, 62, P_SCAT, 6, P_DETUNE, 14, P_SIZE, 78, P_DENS, 84, P_SPREAD, 70, P_RMIX, 34, END}},
     {"LIVE CLAY", 0, {P_DECAY, 70, P_RMIX, 30, P_DRY, 64, P_SIZE, 70, END}},
     {"OPEN HAND", 0, {P_INGAIN, 0, P_DRY, 90, P_RMIX, 20, END}},
 };
@@ -376,7 +377,7 @@ static void knob(int k, int e)
     else {
         if (mo_rec && !mo_touch(i, P[i])) app_say("MOTION", "FULL");
         P[i] = (int16_t)v;
-        if (i == P_SEED) td_seed_begin(v);
+        if (i == P_SEED) { td_seed_begin(v); if (v) td_freeze(1); }   /* held still, or the silence coming in would wash it away */
         knob_out(i);
     }
     mark();
@@ -494,7 +495,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
     if (n < 4 || p[0] != 0x7D || p[1] != 'T' || p[2] != 'D') return 0;
     out[0] = 0xF0; out[1] = 0x7D; out[2] = 'T'; out[3] = 'D';
     if (p[3] == 6) { out[4] = 7; out[5] = 1; out[6] = NPATCH; out[7] = (uint8_t)(sizeof(patch_t) >> 7); out[8] = sizeof(patch_t) & 127; out[9] = P_N; out[10] = (uint8_t)gs.patch; out[11] = 0xF7; plat_sysex_send(out, 12); return 1; }
-    if (p[3] == 5 && n >= 7 && p[4] < P_N) { i = p[4]; P[i] = (int16_t)clamp((int)(p[5] | p[6] << 7) - 8192, PARAM[i].lo, PARAM[i].hi); if (i == P_SEED) td_seed_begin(P[i]); mark(); return 1; }
+    if (p[3] == 5 && n >= 7 && p[4] < P_N) { i = p[4]; P[i] = (int16_t)clamp((int)(p[5] | p[6] << 7) - 8192, PARAM[i].lo, PARAM[i].hi); if (i == P_SEED) { td_seed_begin(P[i]); if (P[i]) td_freeze(1); } mark(); return 1; }
     if (n < 6) return 1;
     off = p[5] * SX_BLOCK;
     if (p[3] == 1) {

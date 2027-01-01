@@ -10,7 +10,7 @@ export const PARAMS = [
   {"n":"KEEP","lo":0,"hi":127,"def":0,"fmt":0,"cc":23},
   {"n":"FEED","lo":0,"hi":127,"def":0,"fmt":0,"cc":24},
   {"n":"LENGTH","lo":0,"hi":2,"def":0,"fmt":3,"cc":0,"list":["3 SEC","6 SEC","12 SEC"]},
-  {"n":"SEED","lo":0,"hi":6,"def":0,"fmt":3,"cc":0,"list":["NONE","REED","BELL","CHOIR","RAIN","GUT","ROOT"]},
+  {"n":"SEED","lo":0,"hi":10,"def":0,"fmt":3,"cc":0,"list":["NONE","REED","BELL","CHOIR","RAIN","GUT","ROOT","SINE","TRIANGLE","SAW","SQUARE"]},
   {"n":"GAIN","lo":-24,"hi":24,"def":0,"fmt":5,"cc":0},
   {"n":"START","lo":0,"hi":127,"def":18,"fmt":0,"cc":40},
   {"n":"LENGTH","lo":1,"hi":127,"def":76,"fmt":0,"cc":41},

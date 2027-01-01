@@ -34,7 +34,7 @@ int main(void) {
     { float d = 0; p[P_GIVE] = 0; run(600, 0); for (int i = 0; i < TD_NODES; i++) d = fmaxf(d, fabsf(td_view()->node[i])); CHECK(d < 0.02f, "GIVE 0 springs back (%.4f left)", d); }
     { float d = 0; p[P_GIVE] = 127; p[P_HANDL] = 20; run(100, 0); p[P_HANDL] = 60; run(600, 0); for (int i = 0; i < TD_NODES; i++) d = fmaxf(d, fabsf(td_view()->node[i])); CHECK(d > 0.05f, "GIVE full stays bent (%.3f)", d); }
     /* seeds and effects */
-    for (int k = 1; k <= 6; k++) { fresh(); td_freeze(1); td_seed_begin(k); while (td_seed_step()) ; s = run(300, 0); CHECK(s.rms > 0.015 && !s.bad, "seed %s sounds (rms %.3f)", param_word(&PARAM[P_SEED], k), s.rms); }
+    for (int k = 1; k <= 10; k++) { fresh(); td_freeze(1); td_seed_begin(k); while (td_seed_step()) ; s = run(300, 0); CHECK(s.rms > 0.015 && !s.bad, "seed %s sounds (rms %.3f)", param_word(&PARAM[P_SEED], k), s.rms); }
     static const int FX[4] = {P_WMIX, P_VMIX, P_SMIX, P_RMIX};
     for (int k = 0; k < 4; k++) { fresh(); td_freeze(1); td_seed_begin(1); while (td_seed_step()) ; p[P_RMIX] = 0; s = run(300, 0); double dry = s.rms; p[FX[k]] = 127; run(150, 0); s = run(400, 0); CHECK(!s.bad && s.rms > dry * 0.3 && s.rms < dry * 3.2, "%s full: level %.3f against %.3f dry, step %.3f", PARAM[FX[k]].name, s.rms, dry, s.jump); }
     /* loops at each other */

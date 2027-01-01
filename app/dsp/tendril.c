@@ -693,6 +693,16 @@ void td_render(const float *in, float *out, int n)
 /* a sound of its own for a body with nothing to eat: written straight into it, a part a call */
 typedef struct { float t, hz, dur, amp, h2, noise; } ev_t;
 static float sd_ph[10];
+/* SINE, TRIANGLE, SAW, SQUARE: one steady note, middle C, so the keys play them in tune; a whole number of waves fits
+ * the body, so its end meets its start. blep rounds a corner off over one sample: no whistling from the edges */
+static float blep(float p, float d) { if (p < d) { p /= d; return p + p - p * p - 1; } if (p > 1 - d) { p = (p - 1) / d; return p * p + p + p + 1; } return 0; }
+static float shape(int k, float p, float d)
+{
+    if (k == 0) return sn(p) * 0.62f;
+    if (k == 1) return (1 - 4 * absf(fracf(p + 0.25f) - 0.5f)) * -0.68f;
+    if (k == 2) return (2 * p - 1 - blep(p, d)) * 0.42f;
+    return ((p < 0.5f ? 1.0f : -1.0f) + blep(p, d) - blep(fracf(p + 0.5f), d)) * 0.34f;
+}
 void td_seed_begin(int which) { int i; S.seed = which; S.seed_at = 0; S.seed_on = which > 0; S.seed_rng = 77u + (uint32_t)which * 991u; for (i = 0; i < 10; i++) sd_ph[i] = 0; }
 int td_seed_step(void)
 {
@@ -700,17 +710,26 @@ int td_seed_step(void)
         {110, 164.8f, 220, 277.2f, 329.6f, 220, 164.8f, 440},          /* REED */
         {523.3f, 784, 659.3f, 1046.5f, 392, 880, 587.3f, 1174.7f},     /* BELL */
         {130.8f, 196, 233.1f, 293.7f, 174.6f, 261.6f, 196, 349.2f},    /* CHOIR */
-        {900, 1400, 620, 2100, 1100, 760, 1700, 540},                  /* RAIN */
+        {466.2f, 698.5f, 349.2f, 1046.5f, 523.3f, 415.3f, 830.6f, 311.1f},                  /* RAIN */
         {146.8f, 220, 293.7f, 349.2f, 440, 329.6f, 261.6f, 196},       /* GUT */
         {82.4f, 123.5f, 92.5f, 110, 73.4f, 138.6f, 98, 103.8f},        /* ROOT */
     };
     int i, k, w = S.seed - 1, end;
     float sr = TD_RATE / (float)S.dec, N = (float)S.n;
     if (!S.seed_on) return 0;
-    if (w < 0 || w > 5) { S.seed_on = 0; return 0; }
+    if (w < 0 || w > 9) { S.seed_on = 0; return 0; }
     end = S.seed_at + 8192;
     if (end > (int)S.n) end = (int)S.n;
-    for (i = S.seed_at; i < end; i++) {
+    if (w > 5) {
+        const float d = (float)(int)(261.626f * N / sr + 0.5f) / N;
+        uint32_t q = S.w + (uint32_t)S.seed_at;
+        while (q >= S.n) q -= S.n;
+        for (i = S.seed_at; i < end; i++) {
+            S.body[q] = (int16_t)(shape(w - 6, sd_ph[0], d) * 32767.0f);
+            sd_ph[0] = fracf(sd_ph[0] + d);
+            if (++q >= S.n) q = 0;
+        }
+    } else for (i = S.seed_at; i < end; i++) {
         float t = (float)i / N * 8.0f, f = t - (float)(int)t, sec = f * N / 8.0f / sr, hz = HZ[w][(int)t & 7], y = 0, e, nz, edge = smooth(minf(1, minf(f, 1 - f) * 25.0f));
         uint32_t q;
         S.seed_rng = S.seed_rng * 1664525u + 1013904223u;
@@ -720,7 +739,7 @@ int td_seed_step(void)
         case 0: for (k = 0; k < 7; k++) y += OSC(k, hz * (float)(2 * k + 1) * (1 + 0.0007f * (float)k)) * (k < 3 ? 0.5f : 0.2f) / (1.0f + 0.5f * (float)k); y = y * edge * (0.7f + 0.3f * sn(t * 2.5f)) + nz * 0.02f * edge; break;
         case 1: e = ex2(-4.0f * sec); y = (OSC(0, hz) * 0.5f + OSC(1, hz * 2.756f) * 0.3f * e + OSC(2, hz * 5.404f) * 0.2f * e * e + OSC(3, hz * 0.501f) * 0.2f) * ex2(-2.2f * sec) * edge; break;
         case 2: for (k = 0; k < 9; k++) { float h = hz * (float)(k + 1), a = 1.0f / (1.0f + absf(h - 640) * 0.006f) + 0.5f / (1.0f + absf(h - 1150) * 0.005f) + 0.2f / (1.0f + absf(h - 2700) * 0.004f); y += OSC(k, h * (1 + 0.004f * sn(sec * 5.1f + (float)k * 0.1f))) * a; } y *= 0.33f * edge; break;
-        case 3: q = (uint32_t)(t * 9.0f); e = t * 9.0f - (float)q; y = OSC(0, hz * (1 + 0.5f * (float)(q % 5u)) * (1 + 1.2f * e)) * ex2(-16.0f * e) * 0.6f * minf(1, e * 60) + nz * 0.05f * (0.5f + 0.5f * sn(t * 0.4f)); break;
+        case 3: q = (uint32_t)(t * 9.0f); e = t * 9.0f - (float)q; y = OSC(0, hz * (1 + 0.5f * (float)(q % 5u)) * (1 + 1.2f * e)) * ex2(-5.5f * e) * 1.15f * minf(1, e * 60) * minf(1, (1 - e) * 12) + nz * 0.05f * (0.5f + 0.5f * sn(t * 0.4f)); break;
         case 4: e = ex2(-3.0f * sec); for (k = 0; k < 8; k++) y += OSC(k, hz * (float)(k + 1) * (1 + 0.0003f * (float)(k * k))) * ex2(-sec * (1.2f + 1.5f * (float)k)) / (float)(k + 1); y = (y * 0.55f + nz * 0.25f * ex2(-90 * sec)) * edge; (void)e; break;
         default: for (k = 0; k < 6; k++) y += OSC(k, hz * (float)(k + 1) * (1 + 0.002f * (float)(k & 1))) / (1.0f + (float)k * 0.8f); y = sat(y * (1.2f + sn(t * 1.3f))) * 0.5f * edge + nz * 0.03f; break;
         }

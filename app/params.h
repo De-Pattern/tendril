@@ -15,7 +15,7 @@ static const param_t PARAM[P_N] = {
     {"GIVE", 0, 127, 46, F_PCT, 19, 0}, {"TENSION", 0, 127, 40, F_PCT, 20, 0}, {"TOUCH", 0, 127, 50, F_PCT, 21, 0},
     {"INPUT", 0, 127, 127, F_PCT, 22, 0}, {"KEEP", 0, 127, 0, F_PCT, 23, 0}, {"FEED", 0, 127, 0, F_PCT, 24, 0},
     {"LENGTH", 0, 2, 0, F_LIST, 0, "3 SEC\0" "6 SEC\0" "12 SEC\0"},
-    {"SEED", 0, 6, 0, F_LIST, 0, "NONE\0REED\0BELL\0CHOIR\0RAIN\0GUT\0ROOT\0"}, {"GAIN", -24, 24, 0, F_DB, 0, 0},
+    {"SEED", 0, 10, 0, F_LIST, 0, "NONE\0REED\0BELL\0CHOIR\0RAIN\0GUT\0ROOT\0SINE\0TRIANGLE\0SAW\0SQUARE\0"}, {"GAIN", -24, 24, 0, F_DB, 0, 0},
     LP(18, 76, 32, 100, 0, -30, 40), LP(40, 64, 25, 84, 0, 30, 46), LP(8, 90, 20, 70, -12, -12, 52), LP(60, 50, 41, 56, 12, 14, 58),
     {"SIZE", 0, 127, 72, F_MS, 70, 0}, {"DENSITY", 0, 127, 64, F_PCT, 71, 0}, {"SHAPE", 0, 127, 64, F_PCT, 72, 0},
     {"SCATTER", 0, 127, 24, F_PCT, 73, 0}, {"SPREAD", 0, 127, 50, F_PCT, 74, 0}, {"DETUNE", 0, 127, 8, F_PCT, 75, 0},

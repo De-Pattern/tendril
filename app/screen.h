@@ -196,7 +196,7 @@ static void ink_step(void)
     for (i = 0; i < RUNS; i++) if (run[i].on) {
         run[i].y = FB[(int)run[i].x].c + FB[(int)run[i].x].r - 1;
         run[i].len += (run[i].to - run[i].len) * 1.5f * dt;
-        if (!v->frozen) run[i].dry += dt * 0.28f;                               /* frozen, the ink stays where it was caught */
+        run[i].dry += dt * (v->frozen ? 0.06f : 0.28f);                         /* frozen, the ink dries slowly */
         if (run[i].dry > 1) run[i].on = 0;
     }
 }
