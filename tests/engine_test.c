@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* The engine under stress: finite, bounded, click-free, and never silent when it should sound. */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include "../app/params.h"
+static int16_t body[TD_BODY_N], verb[TD_VERB_N], p[P_N];
+static int fails;
+#define CHECK(c, ...) do { if (!(c)) { fails++; printf("FAIL  "); printf(__VA_ARGS__); puts(""); } else { printf("ok    "); printf(__VA_ARGS__); puts(""); } } while (0)
+static void defaults(void) { for (int i = 0; i < P_N; i++) p[i] = PARAM[i].def; }
+static float in[512], out[512]; static double phs;
+static void tone(float a) { for (int i = 0; i < 256; i++) { phs += 220 / 44100.0; in[2*i] = in[2*i+1] = a * (float)sin(6.283185307 * phs); } }
+typedef struct { double rms; float peak, jump; int bad; } st_t;
+static st_t run(int blocks, float a) {
+    st_t s = {0}; float last[2] = {out[510], out[511]}; 
+    for (int b = 0; b < blocks; b++) { if (a >= 0) tone(a); td_params(p); td_render(in, out, 256);
+        for (int i = 0; i < 512; i++) { float x = out[i], j = fabsf(x - last[i & 1]); if (!isfinite(x) || fabsf(x) > 1.01f) s.bad++; if (j > s.jump) s.jump = j; if (fabsf(x) > s.peak) s.peak = fabsf(x); s.rms += x * x; last[i & 1] = x; } }
+    s.rms = sqrt(s.rms / (blocks * 512.0)); return s; }
+static void fresh(void) { td_init(body, TD_BODY_N, verb); defaults(); memset(in, 0, sizeof in); memset(out, 0, sizeof out); }
+int main(void) {
+    st_t s; 
+    for (int i = 0; i < P_N; i++) if (!PARAM[i].name || PARAM[i].def < PARAM[i].lo || PARAM[i].def > PARAM[i].hi) { fails++; printf("FAIL  table entry %d\n", i); }
+    for (int i = 0; i < P_N; i++) if (PARAM[i].cc) for (int j = i + 1; j < P_N; j++) if (PARAM[j].cc == PARAM[i].cc) { fails++; printf("FAIL  cc %d twice: %s %s\n", PARAM[i].cc, PARAM[i].name, PARAM[j].name); }
+    for (float x = -8; x < 8; x += 0.37f) if (fabsf(td_exp2(x) / exp2f(x) - 1) > 4e-4f) { fails++; printf("FAIL  exp2 %f\n", x); }
+    fresh(); s = run(400, 0); CHECK(s.peak < 1e-4f, "no input, no seed: silent (peak %g)", s.peak);
+    fresh(); run(700, 0.5f); s = run(400, 0.5f); CHECK(s.rms > 0.03 && !s.bad, "a tone in: sound out (rms %.3f peak %.3f)", s.rms, s.peak);
+    CHECK(s.jump < 0.12f, "smooth on a 220 Hz tone (largest step %.3f)", s.jump);
+    td_freeze(1); run(40, 0); s = run(1500, 0); CHECK(s.rms > 0.03, "frozen: still sounding 8 s later (rms %.3f)", s.rms); CHECK(s.jump < 0.12f, "frozen: no clicks (%.3f)", s.jump);
+    td_freeze(0); run(1200, 0); s = run(100, 0); CHECK(s.rms < 0.01, "flowing again on silence: the body empties (rms %.4f)", s.rms);
+    /* kneading */
+    fresh(); run(600, 0.5f); td_freeze(1); p[P_GRIP] = 100; { float j = 0, d = 0; for (int k = 0; k < 300; k++) { p[P_HANDL] = 64 + (int)(50 * sin(k * 0.25)); p[P_HANDR] = 64 - (int)(50 * sin(k * 0.31)); s = run(2, 0); if (s.jump > j) j = s.jump; for (int i = 0; i < TD_NODES; i++) d = fmaxf(d, fabsf(td_view()->node[i])); } CHECK(j < 0.2f && d > 0.05f, "kneaded hard: fibre moves %.2f, largest step %.3f", d, j); }
+    { float d = 0; p[P_GIVE] = 0; run(600, 0); for (int i = 0; i < TD_NODES; i++) d = fmaxf(d, fabsf(td_view()->node[i])); CHECK(d < 0.02f, "GIVE 0 springs back (%.4f left)", d); }
+    { float d = 0; p[P_GIVE] = 127; p[P_HANDL] = 20; run(100, 0); p[P_HANDL] = 60; run(600, 0); for (int i = 0; i < TD_NODES; i++) d = fmaxf(d, fabsf(td_view()->node[i])); CHECK(d > 0.05f, "GIVE full stays bent (%.3f)", d); }
+    /* seeds and effects */
+    for (int k = 1; k <= 6; k++) { fresh(); td_freeze(1); td_seed_begin(k); while (td_seed_step()) ; s = run(300, 0); CHECK(s.rms > 0.015 && !s.bad, "seed %s sounds (rms %.3f)", param_word(&PARAM[P_SEED], k), s.rms); }
+    static const int FX[4] = {P_WMIX, P_VMIX, P_SMIX, P_RMIX};
+    for (int k = 0; k < 4; k++) { fresh(); td_freeze(1); td_seed_begin(1); while (td_seed_step()) ; p[P_RMIX] = 0; s = run(300, 0); double dry = s.rms; p[FX[k]] = 127; run(150, 0); s = run(400, 0); CHECK(!s.bad && s.rms > dry * 0.3 && s.rms < dry * 3.2, "%s full: level %.3f against %.3f dry, step %.3f", PARAM[FX[k]].name, s.rms, dry, s.jump); }
+    /* loops at each other */
+    for (int k = 0; k < 5; k++) { fresh(); td_freeze(1); td_seed_begin(3); while (td_seed_step()) ; p[P_TWPAT] = k; p[P_TWGAIN] = -64; p[P_TWPHASE] = 63; p[P_TWPOS] = 40; run(300, 0); s = run(900, 0); CHECK(!s.bad && s.rms > 0.003, "twine %s alive after 7 s (rms %.3f)", param_word(&PARAM[P_TWPAT], k), s.rms); }
+    /* keys only, release to silence */
+    fresh(); td_freeze(1); td_seed_begin(1); while (td_seed_step()) ; p[P_GATE] = 1; p[P_RMIX] = 0; p[P_REL] = 10; run(100, 0); s = run(50, 0); CHECK(s.peak < 1e-3f, "VOICE KEYS: silent until a key"); td_note_on(60, 100); s = run(100, 0); CHECK(s.rms > 0.01, "a key speaks (%.3f)", s.rms); td_note_off(60); run(500, 0); s = run(50, 0); CHECK(s.peak < 1e-3f, "and lets go (%g)", s.peak);
+    /* fuzz */
+    fresh(); srand(7); int bad = 0; float worst = 0; 
+    for (int k = 0; k < 40000; k++) {
+        if (rand() % 3 == 0) { int i = rand() % P_N; p[i] = PARAM[i].lo + rand() % (PARAM[i].hi - PARAM[i].lo + 1); }
+        int r = rand() % 400; if (r < 20) td_note_on(36 + rand() % 60, 1 + rand() % 127); else if (r < 40) td_note_off(36 + rand() % 60); else if (r == 41) td_freeze(rand() & 1); else if (r == 42) td_body_size(8192 + rand() % 122880); else if (r == 43) td_panic(); else if (r < 50) td_cell(rand() % 27, 27, (rand() & 1) ? 0.7f : 0); else if (r < 55) td_gesture(rand() % 5, (rand() % 100) / 100.0f); else if (r == 56) td_seed_begin(rand() % 7); else if (r < 60) td_push(rand() % 9 - 4, rand() % 9 - 4);
+        if (k % 4 == 0) td_seed_step();
+        s = run(1, (rand() % 50) ? 0.9f : 0); bad += s.bad; if (s.peak > worst) worst = s.peak;
+    }
+    CHECK(!bad, "fuzz: 232 s of random playing, every sample finite and in range (peak %.3f)", worst);
+    /* cost, everything on */
+    fresh(); td_seed_begin(1); while (td_seed_step()) ; p[P_DENS] = 127; p[P_SIZE] = 100; p[P_WMIX] = p[P_VMIX] = p[P_SMIX] = p[P_RMIX] = 90; for (int i = 0; i < 6; i++) td_note_on(50 + i * 3, 100); run(200, 0.5f);
+    { clock_t c = clock(); run(8000, 0.5f); double t = (double)(clock() - c) / CLOCKS_PER_SEC; printf("info  everything on: %.2f %% of one PC core, %d grains\n", 100 * t / (8000 * 256 / 44100.0), td_view()->active); }
+    printf("%s: %d failed\n", fails ? "ENGINE TEST" : "engine test", fails); return fails != 0; }

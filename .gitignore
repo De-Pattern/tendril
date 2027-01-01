@@ -1,0 +1,9 @@
+platform/
+.toolchain/
+.venv/
+app/build/
+app/gen/
+build/
+node_modules/
+__pycache__/
+*.o
