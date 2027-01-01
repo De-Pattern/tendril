@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2027 De-Pattern */
 /* TENDRIL: the instrument around the engine. Part of the unity build (device/unity.c, host/plat_host.c). */
-#include <string.h>
 #include "params.h"
 #include "seq.h"
 #include "motion.h"
@@ -492,13 +491,14 @@ void app_frame(void)
 }
 void app_ui_init(void) { screen_draw(); }
 
+static int same(const char *a, const char *b) { while (*a && *a == *b) a++, b++; return *a == *b; }
 int app_expect(const char *w, int *got)
 {
     int i = 0, neg = w[0] == 'e';
     const char *q = w + 1;
     if (w[0] == 'p' || w[0] == 'e') { if (*q < '0' || *q > '9') goto words; while (*q >= '0' && *q <= '9') i = 10 * i + *q++ - '0'; if (i >= P_N) return 0; *got = neg ? eff[i] : P[i]; return 1; }
 words:
-#define W(s) (strcmp(w, s) == 0)
+#define W(s) same(w, s)
     if (W("page")) *got = ui.page;
     else if (W("row")) *got = ui.row;
     else if (W("motion")) *got = mo_count();
