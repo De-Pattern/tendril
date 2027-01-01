@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - run: pip install --break-system-packages Pillow==11.1.0
       - run: sh tools/sim.sh tests/sim/*.txt | tee sim.txt; ! grep -qE 'FAIL' sim.txt
+      - run: sh tests/bt_in.sh
       - uses: actions/upload-artifact@v4
         with: {name: screens, path: build/sim/*.png}
   firmware:
