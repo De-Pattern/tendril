@@ -32,8 +32,8 @@ def face(size, name):
 
 def logo(w, dark=True, ground=None, word="Tendril", font="Barlow-400.woff2"):
     """the name, the strand lying over it"""
-    W = 2400; f = face(545, font); H = 1180; t = Image.new("L", (W, H), 0); d = ImageDraw.Draw(t); x = (W - sum(f.getlength(c) for c in word) - 6 * (len(word) - 1)) / 2 + 24
-    for c in word: d.text((x, 800), c, font=f, fill=255, anchor="ls"); x += f.getlength(c) + 6
+    W = 2400; f = face(452, font); H = 1180; t = Image.new("L", (W, H), 0); d = ImageDraw.Draw(t); x = (W - sum(f.getlength(c) for c in word) - 6 * (len(word) - 1)) / 2 + 34
+    for c in word: d.text((x, 838), c, font=f, fill=255, anchor="ls"); x += f.getlength(c) + 6
     sw = 1990; m = ST.resize((sw, int(sw * .50)), Image.LANCZOS); M = Image.new("L", (W, H), 0); M.paste(m, ((W - sw) // 2, 118)); from PIL import ImageFilter
     halo = M.filter(ImageFilter.MaxFilter(13)); a = np.asarray(t, float) * (1 - np.asarray(halo, float) / 255); s = np.asarray(M, float); al = np.maximum(a, s); rgb = np.where((s > a)[..., None], np.array(COPPER if dark else COPPER_L), np.array(EGG if dark else (38, 34, 30)))
     im = Image.fromarray(np.dstack([rgb, al]).astype("uint8"), "RGBA")
