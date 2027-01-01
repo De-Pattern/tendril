@@ -1,0 +1,13 @@
+diff -ru a/chip/fm1_bredr.h b/chip/fm1_bredr.h
+--- a/chip/fm1_bredr.h	2027-01-01 15:44:19.900301800 -0500
++++ b/chip/fm1_bredr.h	2027-01-01 15:44:20.024767000 -0500
+@@ -114,6 +114,9 @@
+ 
+ FM1_INLINE uint32_t fm1_br_ipnd(void) { return FM1_BR_IPND; }               /* BR §6.2 */
+ FM1_INLINE void fm1_br_iack(uint32_t bits) { FM1_BR_IACK = bits & 0xFFFFu; }
++/* the receiver's page timing (fm1-audio-router, maxravedj, MPL-2.0) */
++FM1_INLINE uint32_t fm1_br_rx_window(void) { return FM1_BR_REG(0x20028u); }
++FM1_INLINE void fm1_br_rx_window_set(uint32_t us) { FM1_BR_REG(0x20028u) = us; }
+ FM1_INLINE uint32_t fm1_br_fine(void) { return FM1_BR_FINE; }
+ FM1_INLINE uint32_t fm1_br_agc3(void) { return FM1_BR_AGC3; }
+ FM1_INLINE void fm1_br_con_or(uint32_t bits) { FM1_BR_CON |= bits; }

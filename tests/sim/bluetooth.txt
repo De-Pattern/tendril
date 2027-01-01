@@ -1,0 +1,10 @@
+# the BT setting: OFF / MIDI / AUDIO, applied once the knob rests
+wait 400
+tap GLO
+wait 300
+turn K3 1
+wait 900
+shot bt-audio.png
+turn K3 -2
+wait 900
+shot bt-off.png
