@@ -13,16 +13,21 @@ Written = code exists and its test passes. Planned = not written yet.
 - After the grains, at half rate: VOCKEYS, SPECTRA (16 partials from a 512-point FFT), WATER, SPACE.
 - SEEDS: six built-in sounds, so it plays with no input.
 
-## Look (planned)
-One living image a page: the buffer as a fibre that looks like real, touchable material, with depth, soft light and a
-surface that dents and stretches. Much empty space, little text, a restrained palette in light and in dark. The
-richest version is in the emulator, the patcher and the phone page; the FM-1's 240 x 240 screen gets as much as runs
-without costing audio.
+## Look (written)
+Ink on paper: near-black, greys and eggshell, copper used sparingly. The FM-1's screen is drawn with one pen stroke of
+varying pressure, stippling for tone and hatching for shadow. The web cord is 110 strands of ink that blot and drip. The
+phone's Seed, Tilt and Freeze are drawn by a moving plotter pen. A plotter version of the FM-1 screens was tried and put
+aside: docs/ideas.
 
-## Memory (estimate, to be checked by the first firmware build)
-body 256 KB + reverb 24 KB + engine about 20 KB, of the platform's 464 KB budget (ram_layout = "packed").
+## Memory (from the build)
+460,036 B of 475,136 B used with Bluetooth audio in; 15,100 B free, of which 8,192 B stay spare.
+
+## Bluetooth audio in (written, not tried on hardware)
+A phone sees a speaker called Tendril. SBC only. Received packets wait in a ring of 32, are decoded in the main loop
+into 93 ms of sound kept about 70 ms full, and read by the audio interrupt with a servo of up to 1000 ppm. Bluetooth MIDI
+is off meanwhile. tests/bt_in.sh encodes two tones as a phone does and checks what comes out with the clocks 300 ppm apart.
 
 ## Open questions
-- Speed on the FM-1 is unknown until it is built and run there. PC figures do not carry over.
-- Bluetooth audio in: KARMA's receiver borrows 32 KB; td_body_size() can lend the end of the body.
-- Package identity: FM-1_07, unused in the hub catalogue read on 2026-12-31.
+- Speed on the FM-1. PC figures do not carry over.
+- The pen-and-ink screens cost 35 to 45 % more than the first ones in the simulator, whole run compared.
+- The Bluetooth link, and USB host between two FM-1s.

@@ -1,0 +1,12 @@
+diff -ru a/tools/firmware_json.py b/tools/firmware_json.py
+--- a/tools/firmware_json.py	2027-01-01 15:51:47.561662300 -0500
++++ b/tools/firmware_json.py	2027-01-01 15:51:47.616826900 -0500
+@@ -79,7 +79,7 @@
+     have = {
+         "bluetooth-midi": bool(ble),
+         "bluetooth-midi-devices": bool(ble) and bool(conf.get("ble_central")),
+-        "bluetooth-audio": bool(ble) and bool(own) and bool(conf.get("bt_audio")),
++        "bluetooth-audio": bool(ble) and bool(own) and bool(conf.get("bt_audio")) and not conf.get("bt_audio_in"),   # (that feature means sound out)
+         "usb-audio-in": usb_in,
+         "usb-audio-out": usb_in and on("usb_audio_out", "FM1B_UAC_OUT", True),
+         "usb-midi-host": on("usb_host", "FM1B_USB_HOST"),

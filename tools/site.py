@@ -8,7 +8,8 @@ ROOT = Path(__file__).resolve().parents[1]; emu, shots, out = map(Path, sys.argv
 if out.exists(): shutil.rmtree(out)
 shutil.copytree(ROOT / "web/site", out); shutil.copy(emu / "app.wasm", out / "play/app.wasm"); shutil.copy(base / "fm1panel.js", out / "panel.js")
 shutil.copytree(base / "fonts", out / "fonts"); (out / "img").mkdir(); (out / ".nojekyll").write_text("")
-for n in re.findall(r'src="img/([^"]+)"', (out / "index.html").read_text(encoding="utf-8")): shutil.copy(shots / n, out / "img" / n)
+for page in ("index.html", "manual/index.html"):
+    for n in re.findall(r'src="(?:\.\./)?img/([^"]+)"', (out / page).read_text(encoding="utf-8")): shutil.copy(shots / n, out / "img" / n)
 if len(sys.argv) > 4:
     s = Path(sys.argv[4])
     for d in ("install", "firmware", "words"):

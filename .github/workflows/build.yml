@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Engine tests, the simulator's scripts and the firmware, on every push. (Toolchain steps after MURMUR's workflow.)
 name: build
-on: [push, workflow_dispatch]
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      version: {description: 'a release build, X.Y (also makes the installer page)', required: false}
 permissions:
   contents: read
 jobs:
@@ -40,7 +44,14 @@ jobs:
             git sparse-checkout set --no-cone /cpu/wl82/tools/uboot.boot /cpu/wl82/tools/cfg_tool.bin /cpu/wl82/tools/cfg/eq_cfg_hw.bin
             git checkout d179b4484759423312073f5fbb232501aa491047
           }
-      - run: sh tools/build.sh
+      - run: sh tools/build.sh ${{ inputs.version && format('--release {0}', inputs.version) || '' }}
+      - if: ${{ inputs.version }}
+        run: |
+          ls app/build/*.fwsc
+          python3 platform/fm1-base/tools/make_site.py app "$(ls app/build/*-${{ inputs.version }}.fwsc)" ${{ inputs.version }} build/installer
+      - if: ${{ inputs.version }}
+        uses: actions/upload-artifact@v4
+        with: {name: installer, path: build/installer}
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
