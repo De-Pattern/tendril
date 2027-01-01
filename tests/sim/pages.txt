@@ -1,0 +1,36 @@
+wait 2500
+shot clay.png
+turn K1 14
+wait 250
+turn K2 -22
+wait 120
+shot clay-pull.png
+tap HOME
+wait 1700
+shot touch.png
+tap ENV
+wait 1700
+shot grain.png
+tap EDIT
+wait 1700
+shot loops.png
+tap LFO
+turn K2 30
+wait 1700
+shot twine.png
+tap ARP
+turn K3 50
+wait 1700
+shot path.png
+tap SEQ
+tap PLAY
+wait 1900
+shot seq.png
+tap GLO
+wait 1700
+shot settings.png
+turn K1 1
+wait 300
+tap HOME
+wait 1700
+shot clay-light.png

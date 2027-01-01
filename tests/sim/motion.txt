@@ -1,0 +1,78 @@
+# motion: record a gesture on a knob, hear it loop, clear one, clear all; save, load and keep across a restart
+wait 1200
+expect frozen 1
+expect motion 0
+tap REC
+turn K3 6
+wait 300
+turn K3 6
+wait 300
+turn K3 -6
+wait 300
+turn K4 5
+wait 300
+tap REC
+wait 200
+expect motion 2
+expect p2 52
+shot mo.png
+# one cleared: REC held, its knob turned
+press REC
+turn K3 1
+release REC
+wait 60
+expect motion 1
+# both buttons: all of it
+press REC
+press SAVE
+release SAVE
+release REC
+wait 60
+expect motion 0
+# kept in a patch of its own, found again after another patch and after a restart
+turn K1 7
+wait 60
+press SAVE
+key 11 down 90 0
+key 11 up
+release SAVE
+wait 100
+expect slot 11
+turn PRESET -3
+wait 400
+expect slot 8
+expect p0 32
+turn PRESET 3
+wait 400
+expect slot 11
+expect p0 >38
+wait 9000
+reboot
+wait 1000
+expect slot 11
+expect p0 >38
+# freeze: a tap stays, a hold lets go
+expect frozen 1
+tap SEL
+wait 50
+expect frozen 0
+press SEL
+wait 600
+expect frozen 1
+release SEL
+wait 50
+expect frozen 0
+# light and dark
+tap GLO
+turn K1 1
+wait 50
+expect light 1
+# the sequencer runs and stops
+tap PLAY
+wait 700
+expect playing 1
+expect pos >0
+tap PLAY
+wait 50
+expect playing 0
+expect xruns 0

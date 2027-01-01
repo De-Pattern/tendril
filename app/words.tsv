@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The text on the screen <TAB> what a screen reader says.
+# url: https://de-pattern.github.io/tendril/words/
+TENDRIL	tendril
+VOCKEYS	voc keys

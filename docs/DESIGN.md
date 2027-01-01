@@ -25,4 +25,4 @@ body 256 KB + reverb 24 KB + engine about 20 KB, of the platform's 464 KB budget
 ## Open questions
 - Speed on the FM-1 is unknown until it is built and run there. PC figures do not carry over.
 - Bluetooth audio in: KARMA's receiver borrows 32 KB; td_body_size() can lend the end of the body.
-- Package identity prefix not chosen.
+- Package identity: FM-1_07, unused in the hub catalogue read on 2026-12-31.

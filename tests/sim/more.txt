@@ -1,0 +1,52 @@
+wait 2000
+tap SEL
+wait 1500
+shot m-flow.png
+turn PRESET 1
+wait 2600
+tap FX
+wait 1800
+shot m-water.png
+turn PRESET 4
+wait 900
+tap FX
+tap FX
+wait 2600
+shot m-spec.png
+tap FX
+wait 1800
+shot m-space.png
+turn PRESET 1
+wait 900
+tap FX
+tap FX
+wait 2600
+shot m-voice.png
+tap SEQ
+turn K1 2
+tap SEQ
+turn ALGO 3
+turn K3 9
+turn K4 14
+turn ALGO 5
+turn K4 2
+tap PLAY
+wait 1500
+shot m-graph.png
+tap SEQ
+tap SEQ
+tap SEQ
+turn K1 2
+wait 900
+shot m-bits.png
+tap GLO
+turn K1 1
+tap LFO
+wait 1500
+shot m-light-twine.png
+tap ENV
+wait 1500
+shot m-light-grain.png
+tap ARP
+wait 1500
+shot m-light-path.png

@@ -1,0 +1,21 @@
+# MIDI in: notes, controllers, program change, clock
+wait 800
+midi B0 10 64
+wait 40
+expect p0 100
+midi B0 40 00
+wait 40
+expect frozen 0
+midi C0 03 00
+wait 300
+expect slot 3
+midi 90 3C 64
+wait 300
+expect grains >0
+midi 80 3C 00
+midi FA 00 00
+wait 20
+expect playing 1
+midi FC 00 00
+wait 20
+expect playing 0

@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Engine tests, the simulator's scripts and the firmware, on every push. (Toolchain steps after MURMUR's workflow.)
+name: build
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh tests/run_tests.sh
+  simulator:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --break-system-packages Pillow==11.1.0
+      - run: sh tools/sim.sh tests/sim/*.txt | tee sim.txt; ! grep -qE 'FAIL' sim.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: screens, path: build/sim/*.png}
+  firmware:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --break-system-packages Pillow==11.1.0
+      - run: sh tools/fetch_platform.sh
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.jieli
+            ~/fw-AC79_AIoT_SDK
+          key: jieli-d179b448-1
+      - name: JieLi toolchain and three files of the AC79 SDK
+        run: |
+          [ -d "$HOME/.jieli/toolchain" ] || sh platform/fm1-base/tools/get_toolchain.sh "$HOME/.jieli"
+          [ -d "$HOME/fw-AC79_AIoT_SDK/cpu" ] || {
+            git clone --filter=blob:none --no-checkout https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+            cd "$HOME/fw-AC79_AIoT_SDK"
+            git sparse-checkout set --no-cone /cpu/wl82/tools/uboot.boot /cpu/wl82/tools/cfg_tool.bin /cpu/wl82/tools/cfg/eq_cfg_hw.bin
+            git checkout d179b4484759423312073f5fbb232501aa491047
+          }
+      - run: sh tools/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: |
+            app/build/*.fwsc
+            app/build/*.bin
+            app/build/firmware.json

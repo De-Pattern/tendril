@@ -54,7 +54,7 @@ enum { GATE_DRONE, GATE_KEYS };
 typedef struct {                        /* what the screen draws: written by the render, read whenever */
     float node[TD_NODES], vel[TD_NODES];
     float hand[2], grip;
-    float loop_u[TD_LOOPS], loop_env[TD_LOOPS], loop_gain[TD_LOOPS];
+    float loop_ph[TD_LOOPS], loop_u[TD_LOOPS], loop_env[TD_LOOPS], loop_gain[TD_LOOPS];
     struct { float u, pan, amp; uint8_t loop, on; } grain[TD_GRAINS];
     float water[8], voc[12];
     float part_hz[TD_PARTIALS], part_amp[TD_PARTIALS];
@@ -76,9 +76,11 @@ void td_gesture(int which, float amount);        /* 0..4 = flutter, swell, bite,
 void td_push(float dx, float dy);                /* throw the seed */
 void td_path(const uint8_t *xy, int n);          /* up to TD_PATH points, 0..127 each */
 void td_panic(void);
+void td_limit(int grains);                       /* at most this many at once (an overloaded render sheds some) */
 void td_seed_begin(int which);                   /* main loop: grow a sound in the body ... */
 int td_seed_step(void);                          /* ... a part a call; 0 once done */
 const td_view_t *td_view(void);
 void td_peaks(uint8_t *out, int n);              /* n columns of the body's loudness, oldest first, 0..255 */
+int td_twine(int pattern, int listener, int speaker);
 float td_sin(float turns);
 float td_exp2(float x);

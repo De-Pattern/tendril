@@ -80,6 +80,7 @@ static struct {
     float sx, sy, svx, svy, path_at;
     uint8_t path[TD_PATH][2]; int npath;
     float gain_lvl, gain_dry, lp[2], hp[2];
+    int limit;
     int seed, seed_at, seed_on; uint32_t seed_rng;
     td_view_t view;
     uint8_t peak[240];
@@ -114,7 +115,7 @@ void td_init(int16_t *body, uint32_t n, int16_t *verb)
         s = s1 * k; c = c1 * k;
     }
     sine[0] = sine[512] = sine[1024] = 0; sine[256] = 1; sine[768] = -1;
-    S.body = body; S.verb = verb; S.dec = 1;
+    S.body = body; S.verb = verb; S.dec = 1; S.limit = TD_GRAINS;
     zero(body, TD_BODY_N * 2u);
     zero(verb, TD_VERB_N * 2u);
     td_body_size(n);
@@ -123,6 +124,7 @@ void td_init(int16_t *body, uint32_t n, int16_t *verb)
     fx_clear();
 }
 
+void td_limit(int g) { S.limit = g < 6 ? 6 : g > TD_GRAINS ? TD_GRAINS : g; }
 void td_params(const int16_t *p) { int i; for (i = 0; i < P_N; i++) V[i] = (float)p[i]; }
 
 /* ------------------------------------------------------------------ notes --- */
@@ -211,6 +213,7 @@ static const int8_t TWINE[5][4][4] = {             /* who hears whom: [pattern][
     {{0, 1, 1, 1}, {1, 0, 1, 1}, {1, 1, 0, 1}, {1, 1, 1, 0}},          /* KNOT: everyone */
     {{0, 1, 0, -1}, {-1, 0, 1, 0}, {0, -1, 0, 1}, {1, 0, -1, 0}},      /* PREY: each hunts one and flees another */
 };
+int td_twine(int p, int i, int j) { return TWINE[p < 0 ? 0 : p > 4 ? 4 : p][i & 3][j & 3]; }
 static float gest(int k, int p) { return clampf(U(p) + S.gest[k], 0, 1); }
 
 static void grain_start(int li, float u, float semis, float amp, float size_s, int dir)
@@ -218,7 +221,7 @@ static void grain_start(int li, float u, float semis, float amp, float size_s, i
     int i, k = -1;
     float n = (float)S.n, rate, sz, a, age, far, place, wl, wr;
     grain_t *g;
-    for (i = 0; i < TD_GRAINS; i++) if (!S.g[i].on) { k = i; break; }
+    for (i = 0; i < S.limit; i++) if (!S.g[i].on) { k = i; break; }
     if (k < 0) return;                             /* all sounding: this one is not born (never steal: no clicks) */
     g = &S.g[k];
     rate = td_exp2(semis * (1.0f / 12.0f));
@@ -277,6 +280,7 @@ static void loops_step(int n)
         if (g < 0) g = 0;
         S.view.loop_gain[i] = g;
         l->place = clampf(U(p + PL_START) + l->ph * len * (1.0f - U(p + PL_START)) + twx * x * 0.25f, 0, 1);
+        S.view.loop_ph[i] = l->ph;
         S.view.loop_u[i] = clampf(l->place + fibre(S.d, l->place), 0, 1);
         if (rattle > 0) sizei = sizei + (0.014f - sizei) * minf(1.0f, rattle * 1.4f);
         period = sizei / over;

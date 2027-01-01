@@ -1,0 +1,25 @@
+# TENDRIL's build settings (platform/fm1-base/tools/build.py; tools/build.sh runs it)
+name = "TENDRIL"
+id_prefix = "FM-1_07"          # package identity (The Firmware Hub's catalogue, read 2026-12-31: unused)
+usb_manufacturer = "De-Pattern"
+usb_product = "TENDRIL FM-1"
+o2 = ["dsp/tendril.c"]
+words = "words.tsv"
+ram_layout = "packed"
+ble = true
+ble_stack = "own"              # (the GPL cannot be linked with JieLi's binary radio library)
+usb_host = true                # a setting, never saved: every start is an ordinary USB device
+usb_audio_in = true
+usb_audio_out = true
+usb_audio_split = true
+usb_audio_out_name = "Tendril In"
+usb_audio_in_name = "Tendril Out"
+usb_serial = true
+tagline = "granular clay for two hands"
+repo = "https://github.com/De-Pattern/tendril"
+licence = "GPL-3.0-only"
+credits = "Built on fm1-base and felucca-bsp; USB audio input after MURMUR."
+title = "Tendril"
+author = "De-Pattern"
+description = "The sound passing through is a fibre you hold with two knobs: pull it, knead it, freeze it, let it spring back. Four loops of different lengths read it as grains and push one another around."
+tags = ["sampler", "ambient", "experimental"]
