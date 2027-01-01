@@ -1,0 +1,178 @@
+diff --git a/app/screen.h b/app/screen.h
+index 35d9079..31490de 100644
+--- a/app/screen.h
++++ b/app/screen.h
+@@ -42,6 +42,39 @@ static inline float ab(float x) { return x < 0 ? -x : x; }
+ static int off_strip(float y0, float y1) { return y1 < (float)sc_y0 || y0 >= (float)(sc_y0 + sc_h); }
+ 
+ static uint8_t NZ[32 * 32];                       /* one table of blotchy noise: the paper's tooth, the ink's edge, the pen's pressure */
++/* the page is the work of a plotter: a carriage goes to and fro and what it passes is fresh ink, which dries and fades until
++ * it comes again. A new page starts blank and is drawn in one quick pass. Frozen, the machine stands still. */
++static uint16_t fade[240];                        /* each column's ink now, 0..256 */
++static float plot_at[240], plot_t, plot_x, plot_y;
++static int plot_dir = 1, plot_new = 1, plot_page = -1, plot_on;
++#define INK_AT(x) (plot_on ? (int)fade[(uint32_t)(x) < 240u ? (x) : (x) < 0 ? 0 : 239] : 256)
++static void plot_step(int page)
++{
++    static uint32_t at;
++    uint32_t now = plat_ms();
++    float dt = td_min(0.1f, (float)(now - at) * 0.001f), x1;
++    int x;
++    at = now;
++    if (page != plot_page) { plot_page = page; plot_new = 1; plot_x = 0; plot_dir = 1; for (x = 0; x < 240; x++) plot_at[x] = -1; }
++    if (td_frozen() && !plot_new) return;
++    plot_t += dt;
++    if (plot_t > 3600) { for (x = 0; x < 240; x++) plot_at[x] = plot_at[x] < 0 ? -1 : td_max(0, plot_at[x] - 3500); plot_t -= 3500; }
++    x1 = plot_x + (float)plot_dir * dt * (plot_new ? 430.0f : 84.0f);
++    for (x = clamp((int)td_min(plot_x, x1), 0, 239); x <= clamp((int)td_max(plot_x, x1), 0, 239); x++) plot_at[x] = plot_t;
++    plot_x = x1;
++    if (plot_x >= 239) { plot_x = 239; plot_dir = -1; plot_new = 0; } else if (plot_x <= 0) { plot_x = 0; plot_dir = 1; }
++    for (x = 0; x < 240; x++) { float a = plot_t - plot_at[x]; fade[x] = plot_at[x] < 0 ? 0 : (uint16_t)(122 + (int)(134 / (1 + 0.7f * a * a))); }
++}
++/* the darkest tone is written, not hatched: figures three dots wide, the patch's own values, read from its parameters */
++static const uint16_t FIG[10] = {0x7B6F, 0x2C97, 0x73E7, 0x73CF, 0x5BC9, 0x79CF, 0x79EF, 0x7249, 0x7BEF, 0x7BCF};
++static uint8_t figs[64];
++static void figs_make(void) { int i; for (i = 0; i < 64; i++) { int v = eff[(i / 3) % P_N]; if (v < 0) v = -v; figs[i] = (uint8_t)(i % 3 == 0 ? v / 100 % 10 : i % 3 == 1 ? v / 10 % 10 : v % 10); } }
++static inline int fig(int x, int y)
++{
++    int cy = y / 6, px = x & 3, py = y - cy * 6;
++    return px < 3 && py < 5 && (FIG[figs[((x >> 2) + cy * 23) & 63]] >> (14 - py * 3 - px) & 1);
++}
++static void micro(int x, int y, int v, col_t c, int a) { int k, i, d = 100; for (k = 0; k < 3; k++, d /= 10, x += 4) for (i = 0; i < 15; i++) if (FIG[v / d % 10] >> (14 - i) & 1) dot(x + i % 3, y + i / 3, c.r, c.g, c.b, a); }
+ /* everything is drawn with one pen. A stroke: w its half width, pressure wandering along it */
+ static void pen(float x0, float y0, float x1, float y1, float w, col_t c, int alpha)
+ {
+@@ -57,7 +90,7 @@ static void pen(float x0, float y0, float x1, float y1, float w, col_t c, int al
+         v = u + ((float)i - a) * s;
+         for (k = (int)(v - h - 0.5f); k <= (int)(v + h + 1.5f); k++) {
+             float e = h + 0.5f - ab((float)k - v);
+-            if (e > 0) { int q = (int)((e > 1 ? 1 : e) * (float)alpha); if (steep) dot(k, i, c.r, c.g, c.b, q); else dot(i, k, c.r, c.g, c.b, q); }
++            if (e > 0) { int q = (int)((e > 1 ? 1 : e) * (float)alpha) * INK_AT(steep ? k : i) >> 8; if (steep) dot(k, i, c.r, c.g, c.b, q); else dot(i, k, c.r, c.g, c.b, q); }
+         }
+     }
+ }
+@@ -68,17 +101,15 @@ static inline uint32_t speck(int x, int y)          /* 0: no dot belongs here; e
+     if ((h & 1u) != ((uint32_t)x & 1u) || (h >> 1 & 1u) != ((uint32_t)y & 1u)) return 0;
+     return (h >> 9 & 255u) | 1u;
+ }
+-static inline int drawn(int x, int y) { return speck(x, y) || !((x + y) & 3) || !((x - y) & 3); }        /* could any tone put ink here? (ask before working the tone out) */
++static inline int drawn(int x, int y) { return speck(x, y) || fig(x, y); }        /* could any tone put ink here? (ask before working the tone out) */
+ static inline void tone(int x, int y, float t, col_t c)
+ {
+-    uint32_t k = speck(x, y);
+     int a = 0;
+-    if (k && (float)k < t * 330.0f) a = 190;
+-    if (t > 0.52f && !((x + y) & 3)) { int h = (int)((t - 0.52f) * 520.0f); if (h > 150) h = 150; if (h > a) a = h; }
+-    if (t > 0.78f && !((x - y) & 3)) { int h = (int)((t - 0.78f) * 620.0f); if (h > 130) h = 130; if (h > a) a = h; }
+-    if (a) dot(x, y, c.r, c.g, c.b, a);
++    if (t > 0.46f) { if (fig(x, y)) { a = 70 + (int)((t - 0.46f) * 420.0f); if (a > 235) a = 235; } }
++    else { uint32_t k = speck(x, y); if (k && (float)k < t * 330.0f) a = 190; }
++    if (a) dot(x, y, c.r, c.g, c.b, a * INK_AT(x) >> 8);
+ }
+-/* a round body, in dots and hatching: in black ink its shade is drawn, in white ink its light; cast: how long a shadow it throws */
++/* a round body, in dots and figures: in black ink its shade is drawn, in white ink its light; cast: how long a shadow it throws */
+ static void solid(float cx, float cy, float R, float sq, float k, col_t c)
+ {
+     const int light = gs.g[G_LIGHT];
+@@ -96,7 +127,7 @@ static void cast(float cx, float cy, float rx, float ry, float k)
+ {
+     int x, y;
+     if (off_strip(cy - ry, cy + ry)) return;
+-    for (y = (int)(cy - ry) < sc_y0 ? sc_y0 : (int)(cy - ry); y <= (int)(cy + ry) && y < sc_y0 + sc_h; y++) for (x = (int)(cx - rx); x <= (int)(cx + rx); x++) if (speck(x, y)) {
++    for (y = (int)(cy - ry) < sc_y0 ? sc_y0 : (int)(cy - ry); y <= (int)(cy + ry) && y < sc_y0 + sc_h; y++) for (x = (int)(cx - rx); x <= (int)(cx + rx); x++) if (drawn(x, y)) {
+         float dx = ((float)x - cx) / rx, dy = ((float)y - cy) / ry, d = 1 - dx * dx - dy * dy;
+         if (d > 0) tone(x, y, d * k, TH.ink);
+     }
+@@ -232,7 +263,7 @@ static void fibre_draw(int xa, int xb, col_t c, float gloss)
+     (void)gloss;
+     for (x = xa; x < xb; x++) {
+         float y0 = LC[2][x] + FB[x].r * 0.55f, len = 14 + FB[x].r * 1.1f, il = 1.0f / len;
+-        for (y = (int)y0 < sc_y0 ? sc_y0 : (int)y0; y < (int)(y0 + len) && y < sc_y0 + sc_h; y++) if (speck(x, y)) { float q = 1 - ((float)y - y0) * il; tone(x, y, 0.50f * q * q + 0.9f * wet[x] * q, c); }
++        for (y = (int)y0 < sc_y0 ? sc_y0 : (int)y0; y < (int)(y0 + len) && y < sc_y0 + sc_h; y++) if (drawn(x, y)) { float q = 1 - ((float)y - y0) * il; tone(x, y, 0.66f * q * q + 0.9f * wet[x] * q, c); }
+     }
+     ink_runs();
+     for (j = 0; j < STRANDS; j++) {               /* each strand: a line round the bundle, darker as it comes to the front */
+@@ -243,7 +274,7 @@ static void fibre_draw(int xa, int xb, col_t c, float gloss)
+         float py = 0;
+         for (x = xa; x < xb; x++) {
+             float r = FB[x].r, t = ph + FB[x].tw * k1 + dr, yy, sl, w, z, al, e;
+-            int a, y0, y1, g;
++            int a, y0, y1, g, ik;
+             yy = a0[x] + mx * (a1[x] - a0[x]) + r * out * td_sin(t);
+             sl = x > xa ? ab(yy - py) : 0; py = yy;
+             if (yy + 6 + sl < (float)sc_y0 || yy - 6 - sl > (float)(sc_y0 + sc_h)) continue;
+@@ -255,10 +286,11 @@ static void fibre_draw(int xa, int xb, col_t c, float gloss)
+             al = (0.16f + 0.84f * z * z) * (out > 1.2f ? 0.55f : 1) * (0.72f + (float)g * 0.0012f);
+             y0 = (int)(yy - w - 1); y1 = (int)(yy + w + 1.5f);
+             if (y0 < sc_y0) y0 = sc_y0;
++            ik = INK_AT(x + (NZ[j * 13 + 1] >> 3) - 16); if (wet[x] > 0.05f) ik += (int)(((float)(256 - ik)) * wet[x]);
+             for (y = y0; y <= y1 && y < sc_y0 + sc_h; y++) {
+                 e = w + 0.5f - ab((float)y - yy);
+                 if (e <= 0) continue;
+-                a = (int)((e > 1 ? 1 : e) * al * 256.0f);
++                a = (int)((e > 1 ? 1 : e) * al * 256.0f) * ik >> 8;
+                 if (acc) dot(x, y, TH.loop[0].r, TH.loop[0].g, TH.loop[0].b, a); else dot(x, y, c.r, c.g, c.b, a);
+             }
+         }
+@@ -416,7 +448,7 @@ static void pic_voice(void)                       /* a voice print: fine strokes
+         int b = (int)q; if (b > 10) b = 10; f = q - (float)b; f = f * f * (3 - 2 * f);
+         h = td_min(1, v->voc[b]) * (1 - f) + td_min(1, v->voc[b + 1]) * f;
+         h = 1.5f + 58 * h * (0.62f + 0.38f * n + 0.10f * td_sin(sc_t * 0.7f + n * 3));
+-        { int X, Y; for (X = (int)x; X < (int)x + 3; X++) for (Y = 103 - (int)(h * 1.35f) < sc_y0 ? sc_y0 : 103 - (int)(h * 1.35f); Y < 103 + (int)(h * 1.2f) && Y < sc_y0 + sc_h; Y++) if (speck(X, Y)) tone(X, Y, 0.42f * (1 - ab((float)Y - 103) / (h * 1.35f + 1)), TH.ink); }
++        { int X, Y; for (X = (int)x; X < (int)x + 3; X++) for (Y = 103 - (int)(h * 1.35f) < sc_y0 ? sc_y0 : 103 - (int)(h * 1.35f); Y < 103 + (int)(h * 1.2f) && Y < sc_y0 + sc_h; Y++) if (drawn(X, Y)) tone(X, Y, 0.60f * (1 - ab((float)Y - 103) / (h * 1.35f + 1)), TH.ink); }
+         pen(x, 103 - h, x, 103 + h * 0.86f, 0.1f + 0.4f * n * (h > 6), i % 6 == 3 ? TH.loop[0] : TH.ink, 120 + (int)(120 * n));
+     }
+ }
+@@ -432,7 +464,7 @@ static void pic_spec(void)                        /* the partials: a plucked lin
+         while (f >= 80) { f *= 0.5f; l += 1; }
+         x = 16 + 27 * (l + f / 40 - 1); if (x > 226) x = 226;
+         h = 104 * a;
+-        { int X, Y; for (X = (int)x + 1; X < (int)(x + 6 + 20 * a) && X < 232; X++) for (Y = (int)(150 - h) < sc_y0 ? sc_y0 : (int)(150 - h); Y < 150 && Y < sc_y0 + sc_h; Y++) if (speck(X, Y)) { float q = 1 - ((float)X - x) / (6 + 20 * a); tone(X, Y, 0.62f * q * q, TH.ink); } }
++        { int X, Y; for (X = (int)x + 1; X < (int)(x + 6 + 20 * a) && X < 232; X++) for (Y = (int)(150 - h) < sc_y0 ? sc_y0 : (int)(150 - h); Y < 150 && Y < sc_y0 + sc_h; Y++) if (drawn(X, Y)) { float q = 1 - ((float)X - x) / (6 + 20 * a); tone(X, Y, 0.85f * q * q, TH.ink); } }
+         pen(x, 150, x, 150 - h, 0.15f + 0.5f * a, TH.ink, 120 + (int)(136 * a)); pen(x, 152, x, 152 + 0.16f * h, 0.05f, TH.ink, 70);
+         pen(x - 2 - 3 * a, 150 - h, x + 3 + 3 * a, 150 - h, 0.35f, TH.loop[0], 120 + (int)(136 * a));
+     }
+@@ -475,6 +507,18 @@ static void pic_seq(void)                         /* sixteen strokes, each as ta
+     }
+     if (m == 4) for (i = 0; i < 8; i++) { int on = STEP[ui.step].byte >> (7 - i) & 1, hot = Q_.playing && (Q_.out >> (7 - i) & 1); float y = 48 + 15.0f * (float)i; pen(on ? 214.0f : 221.0f, y, 227, y, on ? 0.8f : 0.1f, hot ? TH.loop[0] : TH.ink, on ? 250 : 130); }
+ }
++static void carriage(int page)
++{
++    float x = plot_x, y, t = plot_t;
++    int X = (int)x, Y;
++    if (page == PG_CLAY || page == PG_GRAIN) y = FB[clamp(X, page == PG_CLAY ? 0 : 24, page == PG_CLAY ? 239 : 216)].c + 0.8f * FB[clamp(X, page == PG_CLAY ? 0 : 24, page == PG_CLAY ? 239 : 216)].r * td_sin(t * 2.1f);
++    else y = 104 + 40 * td_sin(t * 1.3f) + 20 * td_sin(t * 3.7f);
++    Y = (int)y; plot_on = 0;
++    pen(x, 33, x, 173, 0.05f, TH.ink, 70);
++    pen(x - 3, y - 17, x + 4, y - 17, 0.2f, TH.ink, 200); pen(x - 3, y - 9, x + 4, y - 9, 0.2f, TH.ink, 200); pen(x - 3, y - 17, x - 3, y - 9, 0.2f, TH.ink, 200); pen(x + 3, y - 17, x + 3, y - 9, 0.2f, TH.ink, 200);
++    pen(x, y - 9, x, y, 0.45f, TH.ink, 256); spot(x, y, 0.9f, TH.loop[0], 256);
++    if (!off_strip(32, 46)) { int q = X > 220 ? X - 15 : X + 4; micro(q, 33, X, TH.ink, 130); micro(q, 40, Y, TH.ink, 130); }
++}
+ static void label(int x, int y, const felucca_font_t *f, const char *s, col_t c) { if (!off_strip((float)y, (float)(y + f->h))) cv_text(x, y - sc_y0, f, s, c565(c)); }
+ static void pic_set(void)
+ {
+@@ -536,6 +580,7 @@ static void screen_draw(void)
+     sc_t = (float)(plat_ms() % 1000000u) * 0.001f;
+     if (pg == PG_CLAY) { fibre_shape(102, 30, 120); ink_step(); }
+     else if (pg == PG_GRAIN) { int i; pod_shape(); for (i = 0; i < RUNS; i++) run[i].on = 0; ink_step(); for (i = 0; i < RUNS; i++) run[i].on = 0; }
++    plot_step(pg); figs_make();
+     for (sc_y0 = 0; sc_y0 < 240; sc_y0 += SH) {
+         cv_begin(240, SH, 0);
+         sc_h = SH;
+@@ -547,6 +592,7 @@ static void screen_draw(void)
+             }
+         }
+         for (y = 0; y < 16; y++) { float fx = (float)NZ[y * 37 + 5] * 0.94f, fy = (float)NZ[y * 53 + 9] * 0.94f, a = (float)NZ[y * 29 + 2] * 0.004f, l = 5.0f + (float)(NZ[y * 41] & 7); pen(fx, fy, fx + l * td_sin(a), fy + l * td_sin(a + 0.25f), 0.05f, gs.g[G_LIGHT] ? TH.dim : TH.line, gs.g[G_LIGHT] ? 60 : 130); }
++        plot_on = 1;
+         switch (pg) {
+         case PG_CLAY: pic_clay(); break;
+         case PG_TOUCH: pic_touch(); break;
+@@ -561,6 +607,8 @@ static void screen_draw(void)
+         case PG_SEQ: pic_seq(); break;
+         default: pic_set(); break;
+         }
++        plot_on = 0;
++        if (pg < PG_N && PAGE[pg].name[0] && pg != PG_SET) carriage(pg);
+         header(); footer();
+         cv_blit(0, (uint32_t)sc_y0);
+         input();                                  /* a long frame never makes the knobs wait */
