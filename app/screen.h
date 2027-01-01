@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2027 De-Pattern */
-/* The screen: one lit object a page, made of something, on an empty ground. Light falls from the upper left. Everything
+/* The screen: one lit object a page, drawn in ink, on an empty ground. Light falls from the upper left. Everything
  * is drawn into a strip of 48 rows, five times a frame (sc_y0: the strip's first row), to keep the RAM for sound. */
 #pragma once
 typedef struct { int r, g, b; } col_t;
@@ -11,11 +11,11 @@ static float sc_t;
 
 static void theme(void)
 {
-    static const col_t LD[4] = {{226, 150, 84}, {124, 170, 132}, {196, 96, 84}, {128, 156, 196}}, LL[4] = {{196, 108, 44}, {72, 122, 88}, {170, 62, 54}, {66, 98, 150}};
+    static const col_t LD[4] = {{224, 142, 80}, {148, 170, 142}, {188, 84, 66}, {146, 162, 184}}, LL[4] = {{190, 96, 36}, {84, 112, 84}, {158, 52, 40}, {76, 94, 124}};
     int i, l = gs.g[G_LIGHT];
     for (i = 0; i < 4; i++) TH.loop[i] = l ? LL[i] : LD[i];
-    if (l) { TH.bg0 = (col_t){238, 234, 226}; TH.bg1 = (col_t){214, 207, 195}; TH.ink = (col_t){38, 34, 30}; TH.dim = (col_t){132, 124, 114}; TH.line = (col_t){196, 188, 176}; TH.fib = (col_t){206, 160, 126}; TH.cold = (col_t){176, 194, 202}; TH.pin = (col_t){120, 112, 104}; TH.shade = 90; }
-    else { TH.bg0 = (col_t){27, 26, 28}; TH.bg1 = (col_t){11, 11, 13}; TH.ink = (col_t){236, 230, 220}; TH.dim = (col_t){124, 118, 110}; TH.line = (col_t){46, 45, 46}; TH.fib = (col_t){214, 178, 146}; TH.cold = (col_t){168, 196, 212}; TH.pin = (col_t){196, 190, 180}; TH.shade = 170; }
+    if (l) { TH.bg0 = (col_t){238, 234, 226}; TH.bg1 = (col_t){214, 207, 195}; TH.ink = (col_t){38, 34, 30}; TH.dim = (col_t){132, 124, 114}; TH.line = (col_t){196, 188, 176}; TH.fib = (col_t){150, 138, 122}; TH.cold = (col_t){92, 102, 110}; TH.pin = (col_t){120, 112, 104}; TH.shade = 90; }
+    else { TH.bg0 = (col_t){24, 23, 24}; TH.bg1 = (col_t){10, 10, 11}; TH.ink = (col_t){236, 230, 220}; TH.dim = (col_t){124, 118, 110}; TH.line = (col_t){46, 45, 46}; TH.fib = (col_t){222, 213, 197}; TH.cold = (col_t){196, 204, 206}; TH.pin = (col_t){196, 190, 180}; TH.shade = 170; }
 }
 static inline uint16_t c565(col_t c) { return RGB(c.r, c.g, c.b); }
 static const uint8_t BAY[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};   /* ordered dither: 5 and 6 bits a colour look like 8 */
@@ -103,8 +103,11 @@ static void hoop(float cx, float cy, float R, float r, col_t c, float glow)   /*
         }
 }
 
-/* the fibre: three strands twisted together; where it is squeezed they wind up, where a hand holds it it dents */
+/* the fibre: a loose bundle of ink strands. Each follows the hands with its own lateness (four followers, quick to slow),
+ * so a pull runs through the bundle and settles; they draw together where a hand holds them */
+#define LAGS 4
 static struct { float c, r, tw; } FB[240];
+static float LC[LAGS][240], lagn[LAGS][TD_NODES];
 static uint8_t pk[240];
 static float soft[240];
 static void fibre_shape(float cy, float thick, float bend)
@@ -114,43 +117,127 @@ static void fibre_shape(float cy, float thick, float bend)
     int x, h;
     td_peaks(pk, 240);
     { int acc = 0; for (x = -9; x <= 9; x++) acc += pk[x < 0 ? 0 : x]; for (x = 0; x < 240; x++) { soft[x] += ((float)acc * (1.0f / 19.0f) - soft[x]) * 0.25f; acc += pk[x + 10 > 239 ? 239 : x + 10] - pk[x - 9 < 0 ? 0 : x - 9]; } }
-    if (!v->frozen) flow += 0.022f;
+    if (!v->frozen) flow += 0.0045f;
     if (flow > 1) flow -= 1;
+    for (h = 0; h < LAGS; h++) { static const float K[LAGS] = {0.55f, 0.24f, 0.11f, 0.055f}; for (x = 0; x < TD_NODES; x++) lagn[h][x] += (v->node[x] - lagn[h][x]) * K[h]; }
     for (x = 0; x < 240; x++) {
-        float u = (float)x / 239.0f, q = u * (float)(TD_NODES - 1), d, r, s;
-        int i = (int)q;
+        float u = (float)x / 239.0f, q = u * (float)(TD_NODES - 1), d, s, r, g, w[4];
+        int i = (int)q, i0, i2;
         if (i > TD_NODES - 2) i = TD_NODES - 2;
-        q -= (float)i;
-        q = q * q * (3 - 2 * q);
-        d = v->node[i] + q * (v->node[i + 1] - v->node[i]);
-        s = (v->node[i + 1] - v->node[i]) * (float)(TD_NODES - 1);          /* stretched or squeezed here */
-        r = thick * (0.42f + 0.72f * soft[x] * (1.0f / 255.0f)) * (1 - 0.22f * td_max(-1.2f, td_min(1.6f, s)));
-        for (h = 0; h < 2; h++) { float w = 1 - ab(u - v->hand[h]) / 0.055f; if (w > 0) r *= 1 - 0.42f * w * w * (3 - 2 * w); }
-        FB[x].c = cy - d * bend + 2.2f * td_sin(u * 1.3f + sc_t * 0.07f);
-        FB[x].r = td_max(2.5f, r);
-        FB[x].tw = u * 7.5f + d * 9.0f + flow;
+        q -= (float)i; g = 1 - q; i0 = i ? i - 1 : 0; i2 = i < TD_NODES - 2 ? i + 2 : TD_NODES - 1;
+        w[0] = g * g * g * (1.0f / 6); w[3] = q * q * q * (1.0f / 6); w[1] = (3 * q * q * q - 6 * q * q + 4) * (1.0f / 6); w[2] = 1 - w[0] - w[1] - w[3];   /* (a curve with no corners) */
+        for (h = 0; h < LAGS; h++) { const float *n = lagn[h]; LC[h][x] = cy - bend * (w[0] * n[i0] + w[1] * n[i] + w[2] * n[i + 1] + w[3] * n[i2]) + (1.5f + 1.5f * (float)h) * td_sin(u * (0.8f + 0.23f * (float)h) + sc_t * (0.05f + 0.017f * (float)h)); }
+        d = lagn[1][i] + q * (lagn[1][i + 1] - lagn[1][i]);
+        s = (lagn[1][i + 1] - lagn[1][i]) * (float)(TD_NODES - 1);                  /* stretched or squeezed here */
+        r = thick * (0.30f + 0.85f * soft[x] * (1.0f / 255.0f)) * (1 - 0.16f * td_max(-1.2f, td_min(1.6f, s)));
+        for (h = 0; h < 2; h++) { float k = 1 - ab(u - v->hand[h]) / 0.13f; if (k > 0) r *= 1 - 0.80f * k * k * (3 - 2 * k); }
+        FB[x].c = LC[1][x]; FB[x].r = td_max(1.6f, r);
+        FB[x].tw = u * 1.5f + d * 1.6f + flow;
     }
 }
+/* wet ink on paper: strands that swell and thin like a quill's line, blots that open and soak away where a hand has just
+ * moved, runs that fall from them and dry */
+static uint8_t NZ[32 * 32];
+static float wet[240];
+#define RUNS 10
+static struct { float x, y, len, to, r, dry; uint8_t on, s; } run[RUNS];
+static uint32_t ink_rnd = 2463534242u;
+static uint32_t irnd(void) { ink_rnd ^= ink_rnd << 13; ink_rnd ^= ink_rnd >> 17; ink_rnd ^= ink_rnd << 5; return ink_rnd; }
+static inline int grit(int x, int y) { return NZ[(y & 31) * 32 + (x & 31)] + NZ[(((y * 3) >> 2) + 11 & 31) * 32 + (((x * 5) >> 3) + 7 & 31)]; }   /* 0..510, blotchy */
+static void paper_make(void)
+{
+    int i;
+    if (!NZ[0]) {
+        int k; for (i = 0; i < 1024; i++) NZ[i] = (uint8_t)(irnd() >> 24);
+        for (k = 0; k < 2; k++) for (i = 0; i < 1024; i++) { int r = i & ~31; NZ[i] = (uint8_t)((NZ[i] + NZ[r | ((i + 1) & 31)] + NZ[(i + 32) & 1023] + NZ[((i + 32) & 992) | ((i + 1) & 31)] + 2) >> 2); }
+        for (i = 0; i < 1024; i++) NZ[i] = (uint8_t)lim(((int)NZ[i] - 128) * 2 + 128);
+        NZ[0] |= 1;
+    }
+}
+static void ink_step(void)
+{
+    static float was[2];
+    static uint32_t at;
+    const td_view_t *v = td_view();
+    uint32_t now = plat_ms();
+    float dt = td_min(0.1f, (float)(now - at) * 0.001f);
+    int i, h, x;
+    at = now;
+    for (x = 0; x < 240; x++) wet[x] *= 1 - 0.9f * dt;
+    for (h = 0; h < 2; h++) {
+        float m = ab(v->hand[h] - was[h]), c = v->hand[h] * 239.0f;
+        was[h] = v->hand[h];
+        if (m < 0.002f || v->frozen) continue;
+        for (x = clamp((int)c - 26, 0, 239); x <= clamp((int)c + 26, 0, 239); x++) { float w = 1 - ab((float)x - c) / 26.0f; wet[x] = td_min(1, wet[x] + w * m * 9.0f); }
+        if ((irnd() & 1023u) < (uint32_t)(td_min(0.6f, m * 14.0f) * 1024.0f)) for (i = 0; i < RUNS; i++) if (!run[i].on) {   /* too much ink: it runs */
+            run[i].on = 1; run[i].s = (uint8_t)irnd(); run[i].x = td_max(3, td_min(236, c + (float)(irnd() & 31u) - 16.0f)); run[i].y = -1; run[i].len = 0;
+            run[i].to = 10.0f + (float)(irnd() & 31u) + 130.0f * td_min(0.2f, m); run[i].r = 1.0f + (float)(irnd() & 7u) * 0.16f; run[i].dry = 0; break;
+        }
+    }
+    for (i = 0; i < RUNS; i++) if (run[i].on) {
+        run[i].y = FB[(int)run[i].x].c + FB[(int)run[i].x].r - 1;
+        run[i].len += (run[i].to - run[i].len) * 1.5f * dt;
+        if (!v->frozen) run[i].dry += dt * 0.28f;                               /* frozen, the ink stays where it was caught */
+        if (run[i].dry > 1) run[i].on = 0;
+    }
+}
+static void blot(float cx, float cy, float r, col_t c, int alpha)   /* flat, its edge eaten by the paper */
+{
+    int x, y;
+    if (off_strip(cy - r - 2, cy + r + 2)) return;
+    for (y = (int)(cy - r - 2) < sc_y0 ? sc_y0 : (int)(cy - r - 2); y <= (int)(cy + r + 2) && y < sc_y0 + sc_h; y++) for (x = (int)(cx - r - 2); x <= (int)(cx + r + 2); x++) {
+        float dx = (float)x - cx, dy = (float)y - cy, e = r - rt(dx * dx + dy * dy) + ((float)grit(x, y) - 255.0f) * 0.006f * r;
+        int a = (int)(e * 220.0f) + 128;
+        if (a > 0) dot(x, y, c.r, c.g, c.b, (a > 256 ? 256 : a) * alpha >> 8);
+    }
+}
+static void ink_runs(void)
+{
+    int i, x, y;
+    for (i = 0; i < RUNS; i++) if (run[i].on) {
+        float y0 = run[i].y, y1 = y0 + run[i].len, r = run[i].r, il = 1.0f / (run[i].len + 1);
+        int al = (int)(256.0f * td_min(1, (1 - run[i].dry) * 2.5f));
+        if (off_strip(y0 - 3, y1 + 2 * r)) continue;
+        for (y = (int)y0 < sc_y0 ? sc_y0 : (int)y0; y < (int)y1 && y < sc_y0 + sc_h; y++) {
+            float q = ((float)y - y0) * il, w = 0.3f + 1.1f * (1 - q) * (1 - q) * (1 - q) * td_min(1, il * 30.0f) + 0.45f * r * q * q, c = run[i].x + ((float)grit(run[i].s, y >> 1) - 255.0f) * 0.0035f;
+            for (x = (int)(c - w - 1); x <= (int)(c + w + 1); x++) { int a = (int)((w + 0.5f - ab((float)x - c)) * 256.0f); if (a > 0) dot(x, y, TH.ink.r, TH.ink.g, TH.ink.b, (a > 256 ? 256 : a) * al >> 8); }
+        }
+        blot(run[i].x, y1, r, TH.ink, al);
+        blot(run[i].x + 3, y0 - 2, 5.0f + 17.0f * run[i].dry, TH.ink, (int)(62.0f * (1 - run[i].dry)));
+    }
+}
+#define STRANDS 22
 static void fibre_draw(int xa, int xb, col_t c, float gloss)
 {
-    const float bounce = gs.g[G_LIGHT] ? 0.3f : 0.1f;
-    int x, y;
-    for (x = xa; x < xb; x++) {
-        float cy = FB[x].c, r = FB[x].r, ir = 1.0f / r, sh = r * 0.9f + 7;
-        int y0 = (int)(cy - r - 1), y1 = (int)(cy + r + 1), ys;
-        for (y = (int)(cy + r * 0.3f) < sc_y0 ? sc_y0 : (int)(cy + r * 0.3f); y < (int)(cy + r + sh) && y < sc_y0 + sc_h; y++) { float k = 1 - ((float)y - cy - r * 0.3f) / (r * 0.7f + sh); dot(x, y, 0, 0, 0, (int)(k * k * (float)TH.shade)); }
-        ys = y0 < sc_y0 ? sc_y0 : y0;
-        for (y = ys; y <= y1 && y < sc_y0 + sc_h; y++) {
-            float t = ((float)y - cy) * ir, z, g, k, e = r + 0.5f - ab((float)y - cy), st;
-            int a = (int)(e * 256.0f), n;
-            if (a <= 0) continue;
-            if (t > 1) t = 1; if (t < -1) t = -1;
-            z = rt(1 - t * t);
-            g = FB[x].tw + t * (0.62f + 0.2f * t * t);                         /* where round the cord this is */
-            g = g * 1.5f + 16; n = (int)g; g -= (float)n;                      /* its place across one strand, 0..1 */
-            st = 4 * g * (1 - g);
-            k = (0.24f + 0.58f * z - 0.34f * t) * (0.5f + 0.5f * rt(st)) + 0.1f * (0.5f - g) + bounce * td_max(0, t) * t;
-            lit(x, y, c, k * 1.28f, td_max(0, 1 - 16 * (t + 0.45f) * (t + 0.45f)) * st * st * gloss, a > 256 ? 256 : a);
+    int j, x, y;
+    (void)gloss;
+    ink_runs();
+    for (j = 0; j < STRANDS; j++) {               /* each strand: a line round the bundle, darker as it comes to the front */
+        const float ph = (float)j * (1.0f / STRANDS), k1 = 0.55f + 0.9f * (float)NZ[j * 31 + 7] * (1.0f / 255), out = (j % 5 == 0 ? 1.35f : 0.35f + 0.65f * (float)NZ[j * 17 + 3] * (1.0f / 255));
+        const float *a0 = LC[j % LAGS], *a1 = LC[(j + 1) % LAGS];
+        const float mx = (float)(j & 7) * (1.0f / 8), dr = sc_t * (0.008f + 0.003f * (float)(j % 7));
+        const int acc = j % 11 == 4;              /* (two of them carry a little colour) */
+        float py = 0;
+        for (x = xa; x < xb; x++) {
+            float r = FB[x].r, t = ph + FB[x].tw * k1 + dr, yy, sl, w, z, al, e;
+            int a, y0, y1, g;
+            yy = a0[x] + mx * (a1[x] - a0[x]) + r * out * td_sin(t);
+            sl = x > xa ? ab(yy - py) : 0; py = yy;
+            if (yy + 6 + sl < (float)sc_y0 || yy - 6 - sl > (float)(sc_y0 + sc_h)) continue;
+            z = 0.5f + 0.5f * td_sin(t + 0.25f);  /* 0 behind, 1 in front */
+            g = NZ[((j * 5 + (x >> 5)) & 31) * 32 + ((x >> 1) & 31)];
+            w = (0.28f + 0.85f * z * z) * (0.55f + (float)g * 0.0042f) * (1 + 1.1f * wet[x]);
+            if (sl > 5) sl = 5;
+            w *= 1 + 0.55f * sl;                  /* (as thick across a steep stroke as along a flat one) */
+            al = (0.16f + 0.84f * z * z) * (out > 1.2f ? 0.55f : 1) * (0.72f + (float)g * 0.0012f);
+            y0 = (int)(yy - w - 1); y1 = (int)(yy + w + 1.5f);
+            if (y0 < sc_y0) y0 = sc_y0;
+            for (y = y0; y <= y1 && y < sc_y0 + sc_h; y++) {
+                e = w + 0.5f - ab((float)y - yy);
+                if (e <= 0) continue;
+                a = (int)((e > 1 ? 1 : e) * al * 256.0f);
+                if (acc) dot(x, y, TH.loop[0].r, TH.loop[0].g, TH.loop[0].b, a); else dot(x, y, c.r, c.g, c.b, a);
+            }
         }
     }
 }
@@ -161,10 +248,10 @@ static void fibre_beads(float scale)
     for (i = 0; i < TD_GRAINS; i++) if (v->grain[i].on && v->grain[i].u >= 0 && v->grain[i].u < 1) {
         int x = (int)(v->grain[i].u * 239.0f);
         float a = td_min(1, v->grain[i].amp * 5.0f);
-        ball((float)x, FB[x].c + td_max(-1, td_min(1, v->grain[i].pan * 9.0f)) * FB[x].r * 0.72f, (1.2f + 3.6f * a) * scale, TH.loop[v->grain[i].loop & 3], 0.35f * a);
+        ball((float)x, FB[x].c + td_max(-1, td_min(1, v->grain[i].pan * 9.0f)) * FB[x].r * 0.72f, (0.9f + 2.1f * a) * scale, TH.loop[v->grain[i].loop & 3], 0.35f * a);
     }
 }
-static void pins(void)                            /* the hands: two pairs of metal beads closing on the fibre */
+static void pins(void)                            /* the hands: two pairs of points, the strands drawn together between them */
 {
     const td_view_t *v = td_view();
     int h;
@@ -172,13 +259,12 @@ static void pins(void)                            /* the hands: two pairs of met
         int x = (int)(v->hand[h] * 239.0f);
         float c, r;
         x = clamp(x, 0, 239); c = FB[x].c; r = FB[x].r;
-        rod((float)x, c - r - 30, (float)x, c - r - 7, 0.9f, TH.pin, 190);
-        rod((float)x, c + r + 7, (float)x, c + r + 30, 0.9f, TH.pin, 190);
-        ball((float)x, c - r - 4, 5.5f, TH.pin, 0.05f); ball((float)x, c + r + 4, 5.5f, TH.pin, 0);
+        rod((float)x, c - r - 26, (float)x, c - r - 9, 0.35f, TH.ink, 130); rod((float)x, c + r + 9, (float)x, c + r + 26, 0.35f, TH.ink, 130);
+        ball((float)x, c - r - 6, 2.6f, TH.ink, 0.5f); ball((float)x, c + r + 6, 2.6f, TH.ink, 0.5f);
     }
 }
 
-static void pic_clay(void) { int fz = td_view()->frozen; fibre_draw(0, 240, fz ? TH.cold : TH.fib, fz ? 0.3f : 0.15f); fibre_beads(1); pins(); }
+static void pic_clay(void) { int fz = td_view()->frozen; fibre_draw(0, 240, fz ? TH.cold : TH.ink, 0); fibre_beads(1); pins(); }
 static void pic_touch(void)                       /* five reeds: what each gesture does to one */
 {
     int i, k;
@@ -204,14 +290,14 @@ static void pod_shape(void)
         float t = (float)x < pkx ? ((float)x - 24) / (pkx - 24) : (216 - (float)x) / (216 - pkx), h;
         t = td_min(1, t * (1 + 1.6f * (1 - ab(2 * a - 1)))); h = t * t * (3 - 2 * t);
         FB[x].c = 120; FB[x].r = 1.5f + h * (16 + 20 * (float)eff[P_DENS] / 127.0f);
-        FB[x].tw = ((float)x - 120) * (0.05f - 0.032f * (float)eff[P_SIZE] / 127.0f) + turn;
+        FB[x].tw = ((float)x - 120) * (0.016f - 0.011f * (float)eff[P_SIZE] / 127.0f) + turn; { int h; for (h = 0; h < LAGS; h++) LC[h][x] = 120; }
     }
 }
 static void pic_grain(void)
 {
     const td_view_t *v = td_view();
     int i;
-    fibre_draw(24, 217, TH.fib, 0.15f);
+    fibre_draw(24, 217, TH.ink, 0);
     for (i = 0; i < TD_GRAINS; i++) if (v->grain[i].on) { float am = td_min(1, v->grain[i].amp * 5); ball(20 + 200 * v->grain[i].u, 58 - 18 * td_max(-1, td_min(1, v->grain[i].pan * 9)), 1.5f + 5.5f * am, TH.loop[v->grain[i].loop & 3], 0.25f * am); }
 }
 static void pic_loops(int twine)
@@ -348,19 +434,21 @@ static void footer(void)
 static void screen_draw(void)
 {
     int y, x, pg = ui.page;
-    theme();
+    theme(); paper_make();
     sc_t = (float)(plat_ms() % 1000000u) * 0.001f;
-    if (pg == PG_CLAY) fibre_shape(102, 32, 120);
-    else if (pg == PG_GRAIN) pod_shape();
+    if (pg == PG_CLAY) { fibre_shape(102, 30, 120); ink_step(); }
+    else if (pg == PG_GRAIN) { int i; pod_shape(); for (i = 0; i < RUNS; i++) run[i].on = 0; ink_step(); for (i = 0; i < RUNS; i++) run[i].on = 0; }
     for (sc_y0 = 0; sc_y0 < 240; sc_y0 += SH) {
         cv_begin(240, SH, 0);
         sc_h = SH;
         for (y = 0; y < SH; y++) {
             int k = (sc_y0 + y) * 256 / 240, r = TH.bg0.r + ((TH.bg1.r - TH.bg0.r) * k >> 8), g = TH.bg0.g + ((TH.bg1.g - TH.bg0.g) * k >> 8), b = TH.bg0.b + ((TH.bg1.b - TH.bg0.b) * k >> 8);
-            uint16_t c[4];
-            for (x = 0; x < 4; x++) c[x] = dith(x, sc_y0 + y, r, g, b);
-            for (x = 0; x < 240; x++) cv_px[y * 240 + x] = c[x & 3];
+            for (x = 0; x < 240; x++) {
+                int m = NZ[(((sc_y0 + y) >> 2) & 31) * 32 + ((x >> 2) & 31)] - 128, t = NZ[((sc_y0 + y) & 31) * 32 + ((x + (sc_y0 + y) / 32 * 13) & 31)] - 128, q = gs.g[G_LIGHT] ? (m * 5 + t * 12) >> 8 : (m * 5 + t * 9) >> 8;
+                cv_px[y * 240 + x] = dith(x, sc_y0 + y, lim(r + q), lim(g + q), lim(b + q));
+            }
         }
+        for (y = 0; y < 16; y++) { float fx = (float)(NZ[y * 37 + 5] * 15 >> 4), fy = (float)(NZ[y * 53 + 9] * 15 >> 4), a = (float)NZ[y * 29 + 2] * 0.004f, l = 5.0f + (float)(NZ[y * 41] & 7); rod(fx, fy, fx + l * td_sin(a), fy + l * td_sin(a + 0.25f), 0.35f, gs.g[G_LIGHT] ? TH.dim : TH.line, gs.g[G_LIGHT] ? 60 : 130); }
         switch (pg) {
         case PG_CLAY: pic_clay(); break;
         case PG_TOUCH: pic_touch(); break;

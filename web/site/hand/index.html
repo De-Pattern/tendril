@@ -12,7 +12,7 @@ import { Cord } from "../cord.js"; import { Link } from "../link.js"; import { i
 const $ = (i) => document.getElementById(i), L = new Link(), say = (t) => { $("st").textContent = t; }, last = {}; const cc = (n, v) => { v = Math.max(0, Math.min(127, Math.round(v))); if (last[n] !== v) { last[n] = v; L.cc(n, v); } };
 for (const k of ["usb", "ble", "tab"]) $(k).onclick = async () => { try { await L[k === "usb" ? "midi" : k](); say(`Playing ${L.name}.`); } catch (e) { say(e.name === "NotFoundError" ? "Nothing was chosen." : e.message); } }; L.onstate = (w) => w && say(w);
 // the cord: the finger further left is the left hand, the other the right; how far they pull it away is SWELL
-const H = new Map(), C = new Cord($("cord"), { thick: .1, dark: isDark, ongrab: mv, onmove: mv, onrelease: (i) => { H.delete(i); if (!H.size) cc(1, 0); pins(); } }); C.pins = [[.25, 1], [.75, 1]];
+const H = new Map(), C = new Cord($("cord"), { thick: .13, dark: isDark, ongrab: mv, onmove: mv, onrelease: (i) => { H.delete(i); if (!H.size) cc(1, 0); pins(); } }); C.pins = [[.25, 1], [.75, 1]];
 function mv(id, x, y) { H.set(id, [x, y]); const a = [...H.values()].sort((p, q) => p[0] - q[0]); if (a.length > 1) { cc(16, a[0][0] * 127); cc(17, a[1][0] * 127); } else cc(a[0][0] < (C.pins[0][0] + C.pins[1][0]) / 2 ? 16 : 17, a[0][0] * 127); cc(1, Math.max(...a.map((p) => Math.abs(p[1]))) * 300 - 12); pins(); }
 function pins() { if (last[16] !== undefined) C.pins[0][0] = last[16] / 127; if (last[17] !== undefined) C.pins[1][0] = last[17] / 127; }
 // the seed: thrown, rolling, bouncing between the loops; the phone's tilt is its slope

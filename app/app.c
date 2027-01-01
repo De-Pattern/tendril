@@ -113,6 +113,19 @@ static void patch_name(int k, char *t)            /* slot k's name, without load
     if (plat_store_head((uint32_t)(OBJ_PATCH0 + k), &h, sizeof h) == (int)sizeof h && h.magic == REC_MAGIC) { h.a = 0; for (; h.a < 12; h.a++) t[h.a] = h.name[h.a]; t[12] = 0; }
     else copy_name(t, k < NFACTORY ? FACTORY[k].name : "EMPTY");
 }
+static void factory_pack(int k, patch_t *b)       /* the factory's patch k (past the last: an empty one), nothing that sounds touched */
+{
+    const int16_t *v;
+    uint8_t *raw = (uint8_t *)b;
+    uint32_t i;
+    for (i = 0; i < sizeof *b; i++) raw[i] = 0;
+    patch_name(k, b->name);
+    if (k >= NFACTORY) return;
+    b->magic = REC_MAGIC; b->ver = 1; b->nparam = P_N; b->frozen = FACTORY[k].frozen;
+    for (i = 0; i < P_N; i++) b->p[i] = PARAM[i].def;
+    for (v = FACTORY[k].v; v[0] != END; v += 2) b->p[v[0]] = v[1];
+    for (i = 0; i < 16; i++) { b->step[i].note = (int8_t)((i * 5) % 11); b->step[i].on = 1; b->step[i].byte = (uint8_t)(i * 17); }
+}
 static void patch_load(int k)
 {
     int n = plat_store_load((uint32_t)(OBJ_PATCH0 + k), &pbuf, sizeof pbuf);
@@ -454,7 +467,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
     if (n < 6) return 1;
     off = p[5] * SX_BLOCK;
     if (p[3] == 1) {
-        if (!p[5]) { if (p[4] == 127) patch_pack(&pbuf); else if (p[4] >= NPATCH || plat_store_load((uint32_t)(OBJ_PATCH0 + p[4]), &pbuf, sizeof pbuf) != (int)sizeof pbuf) { for (i = 0; i < sizeof pbuf; i++) raw[i] = 0; patch_name(p[4] % NPATCH, pbuf.name); } }
+        if (!p[5]) { if (p[4] == 127) patch_pack(&pbuf); else if (p[4] >= NPATCH || plat_store_load((uint32_t)(OBJ_PATCH0 + p[4]), &pbuf, sizeof pbuf) != (int)sizeof pbuf) factory_pack(p[4] % NPATCH, &pbuf); }
         if (off >= sizeof pbuf) return 1;
         len = sizeof pbuf - off < SX_BLOCK ? sizeof pbuf - off : SX_BLOCK;
         out[4] = 2; out[5] = p[4]; out[6] = p[5];

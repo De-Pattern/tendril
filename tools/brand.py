@@ -1,73 +1,53 @@
 # SPDX-License-Identifier: GPL-3.0-only
-"""The mark: a cord of wound strands, woven through one loop, its surface all grains, coming loose at both tips.
-One model in three dimensions with a depth buffer, so what passes over really does; small sizes use the same weave, smooth.
-Writes web/site/{icon-192,icon-512}.png, favicon.ico, tendril.ico, logo.png and docs/brand/*.  --sheet: a comparison only."""
-import math, sys
+"""The logo: an open strand, its two ends reaching for each other, with the name set behind it. The icons are the
+strand alone, at every size. Writes web/site/{icon-192,icon-512,logo,logo-light}.png, favicon.ico, tendril.ico and
+docs/brand/*.  --sheet: a comparison only. Needs the pages' font as a TTF: fonttools turns the woff2 into one."""
+import io, sys
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]; OUT = ROOT / "web/site"; BR = ROOT / "docs/brand"
-TILT, OPEN = math.radians(-14), math.radians(58)
+INK, EGG, COPPER, COPPER_L, BONE = (20, 19, 21), (236, 229, 216), (226, 160, 110), (190, 108, 58), (239, 235, 227)
 
-def path(tail, n=2400):
-    R = .60; a = np.linspace(-OPEN, math.pi + OPEN, 1200); c = np.stack([R * np.cos(a), R * np.sin(a)], 1)
-    t = np.linspace(0, 1, 500)[1:, None]; d = np.array([math.sin(OPEN), math.cos(OPEN)]); flat = np.array([1., .10])     # the tails: on from the tangent, levelling out
-    def run(p, v, sx):
-        out, h = [p], v.copy()
-        for k in t[:, 0]: w = min(1, k * 1.25); h = v * (1 - w) + flat * np.array([sx, -1]) * w; h /= np.hypot(*h); out.append(out[-1] + h * tail / 499)
-        return np.array(out[1:])
-    e = run(c[-1], np.array([d[0], -d[1]]), 1); s = run(c[0], np.array([-d[0], -d[1]]), -1)[::-1]; p = np.concatenate([s, c, e])
-    u = np.linspace(-1, 1, len(p)); z = .30 * np.tanh(u * 1.6); x, y = p.T; y = y - .02
-    return np.stack([x * math.cos(TILT) - y * math.sin(TILT), x * math.sin(TILT) + y * math.cos(TILT), z], 1)
+def strand(S=2048):
+    """coverage of the strand, cropped to its bounds"""
+    y, x = np.mgrid[0:S, 0:S] / S * 2 - 1; y = -y; aa = lambda d: np.clip(.5 - d * S / 2, 0, 1); n = 900; t = np.linspace(0, 1, n); px = -.74 + 1.48 * t - .59 * np.sin(2 * np.pi * t); py = -.40 + .86 * np.sin(np.pi * t) ** 1.5; im = np.zeros_like(x)
+    for i in range(0, n, 3):
+        a, b = [int(np.clip((q + 1) * S / 2, 0, S)) for q in (px[i] - .2, px[i] + .2)]; c, e = [int(np.clip((1 - q) * S / 2, 0, S)) for q in (py[i] + .2, py[i] - .2)]; Q = (slice(c, e), slice(a, b)); d = np.hypot(x[Q] - px[i], y[Q] - py[i]) - .135
+        if n * .60 < i < n * .88: im[Q] *= 1 - aa(d - .05)      # where it passes itself, a clear gap
+        im[Q] = np.maximum(im[Q], aa(d))
+    m = Image.fromarray((im * 255).astype("uint8")); return m.crop(m.getbbox())
+ST = strand()
 
-INK = np.array([(236, 148, 92), (246, 208, 172), (196, 84, 50)], float)
-def render(s, dark=True, plate=True, grainy=None):
-    k = 4 if s < 100 else 3 if s < 300 else 2; n = s * k; small = s < 72; grainy = (not small) if grainy is None else grainy
-    N, turns, body, rho, tail, half = (2, 3.0, .105, .125, .98, 1.10) if small else (3, 5.0, .125, .094, 1.18, 1.26); px = n / (2 * half); rnd = np.random.default_rng(7)
-    p = path(tail); d = np.gradient(p[:, :2], axis=0); d /= np.hypot(*d.T)[:, None]; L = len(p); q = np.linspace(0, 1, L); e = np.minimum(q, 1 - q) * 2; w = np.clip(e / .36, 0, 1); w = w * w * (3 - 2 * w); thin = .26 + .74 * w
-    Z = np.full((n, n), -9.); C = np.zeros((n, n, 3)); NX = np.zeros((n, n)); NY = np.zeros((n, n)); NZ = np.ones((n, n))
-    def ball(x, y, z, r, col, tx=0., ty=0., tz=1., mix=0.):
-        X, Y, rp = n / 2 + x * px, n / 2 - y * px, r * px; x0, x1, y0, y1 = int(X - rp), int(X + rp) + 2, int(Y - rp), int(Y + rp) + 2
-        if x0 < 0 or y0 < 0 or x1 > n or y1 > n: return
-        yy, xx = np.mgrid[y0:y1, x0:x1]; a, b = (xx - X) / rp, -(yy - Y) / rp; rr = a * a + b * b; c = np.sqrt(np.clip(1 - rr, 0, 1)); zz = z + c * r; m = (rr < 1) & (zz > Z[y0:y1, x0:x1]); S = (slice(y0, y1), slice(x0, x1))
-        Z[S][m] = zz[m]; C[S][m] = col; NX[S][m] = (a * (1 - mix) + tx * mix)[m]; NY[S][m] = (b * (1 - mix) + ty * mix)[m]; NZ[S][m] = (c * (1 - mix) + tz * mix)[m]
-    for j in range(N):
-        f = 2 * math.pi * (turns * q + j / N); ca, sa = np.cos(f), np.sin(f); cx = p[:, 0] - d[:, 1] * body * thin * ca; cy = p[:, 1] + d[:, 0] * body * thin * ca; cz = p[:, 2] + body * thin * sa; R = rho * thin; ink = INK[j % 3]
-        if not grainy:
-            for i in range(0, L, 9): ball(cx[i], cy[i], cz[i], R[i], ink)
-            continue
-        core = .88                              # a solid heart under the grains, gone where the tip comes loose
-        for i in range(0, L, 6):
-            if e[i] > .17: ball(cx[i], cy[i], cz[i], R[i] * core, ink * .42)
-        for _ in range(4600 if s > 300 else 2300):
-            i = rnd.integers(0, L); loose = max(0., 1 - e[i] / .34)
-            if rnd.random() < loose ** 1.3 * .80: continue
-            t = rnd.uniform(0, math.pi); a, b = math.cos(t), math.sin(t); g = (.0175 if s > 300 else .024) * rnd.uniform(.62, 1.25) * (1 - .25 * loose); jx, jy = rnd.normal(0, .004 + .13 * loose ** 2.2, 2)
-            x, y = cx[i] - d[i, 1] * R[i] * a + jx, cy[i] + d[i, 0] * R[i] * a + jy; ball(x, y, cz[i] + R[i] * b, g, np.clip(ink * rnd.uniform(.80, 1.16), 0, 255), -d[i, 1] * a, d[i, 0] * a, b, .58 * (1 - loose))
-    hit = Z > -8; zi = np.where(hit, Z, -1.)
-    def blur(a, r): return np.asarray(Image.fromarray(((np.clip(a, -1, 1) + 1) * 127.5).astype("uint8")).filter(ImageFilter.GaussianBlur(r * px)), float) / 127.5 - 1
-    l = np.array((-.48, .66, .58)); dif = np.clip(NX * l[0] + NY * l[1] + NZ * l[2], 0, 1); hv = np.array((-.27, .37, .89)); sp = np.clip(NX * hv[0] + NY * hv[1] + NZ * hv[2], 0, 1) ** 34
-    if small:                                   # flat, with a dark line wherever one strand lies over another
-        r = max(1, int(round(.040 * px))); up = np.asarray(Image.fromarray(((np.clip(zi, -1, 1) + 1) * 127.5).astype("uint8")).filter(ImageFilter.MaxFilter(2 * r + 1)), float) / 127.5 - 1
-        col = C * (1.06 - .0 * dif)[..., None] * np.where(up - zi > .115, .16, 1.)[..., None]
-    else:
-        ao = np.clip(1 - np.clip(blur(zi, .035) - zi, 0, 1) * 3.4, .12, 1) * np.clip(1 - np.clip(blur(zi, .10) - zi, 0, 1) * 1.3, .4, 1); dep = np.clip(.72 + .55 * zi, .45, 1.08)
-        col = C * ((.16 + .98 * dif) * ao * dep)[..., None] + np.array((255, 236, 214.)) * (sp * .34 * ao)[..., None]; col += np.array((130, 50, 24.)) * ((1 - np.clip(NZ, 0, 1)) ** 2 * .35 * ao)[..., None]
-    if not plate: im = np.dstack([np.clip(col, 0, 255), hit * 255.])
-    else:
-        b0, b1 = ((39, 36, 38), (11, 10, 12)) if dark else ((251, 248, 242), (224, 215, 202)); r = np.linspace(0, 1, n)[:, None, None]; bg = np.array(b0) * (1 - r) + np.array(b1) * r
-        o = int(.10 * px); sh = (blur(np.roll(np.roll(hit * 1., o, 0), o // 2, 1), .055) + 0).clip(0, 1); bg = bg * (1 - (0 if small else .66 if dark else .30) * sh[..., None]); im = np.where(hit[..., None], np.clip(col, 0, 255), bg)
-        yy, xx = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1; r = .46; qx, qy = np.maximum(np.abs(xx) - (1 - r), 0), np.maximum(np.abs(yy) - (1 - r), 0); im = np.dstack([im, np.clip((r - (qx ** 2.5 + qy ** 2.5) ** .4) * n / 2 + .5, 0, 1) * 255])
-    return Image.fromarray(im.astype("uint8"), "RGBA").resize((s, s), Image.LANCZOS)
+def icon(s, dark=True):
+    k = 4 if s < 300 else 2; n = s * k; im = Image.new("RGB", (n, n), INK if dark else BONE); w = int(n * (.72 if s >= 48 else .84)); m = ST.resize((w, int(w * ST.height / ST.width)), Image.LANCZOS); im.paste(COPPER if dark else COPPER_L, ((n - w) // 2, (n - m.height) // 2), m)
+    yy, xx = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1; r = .46; qx, qy = np.maximum(np.abs(xx) - (1 - r), 0), np.maximum(np.abs(yy) - (1 - r), 0); im.putalpha(Image.fromarray((np.clip((r - (qx ** 2.5 + qy ** 2.5) ** .4) * n / 2 + .5, 0, 1) * 255).astype("uint8"))); return im.resize((s, s), Image.LANCZOS)
+
+def symbol(h, dark=True):
+    m = ST.resize((int(h * ST.width / ST.height), h), Image.LANCZOS); im = Image.new("RGBA", m.size, (COPPER if dark else COPPER_L) + (0,)); im.putalpha(m); return im
+
+def face(size, name):
+    from fontTools.ttLib import TTFont
+    f = TTFont(next((ROOT / "platform/fm1-base/web/fonts").glob(name))); f.flavor = None; b = io.BytesIO(); f.save(b); b.seek(0); return ImageFont.truetype(b, size)
+
+def logo(w, dark=True, ground=None, word="Tendril", font="Barlow-400.woff2"):
+    """the name, the strand lying over it"""
+    W = 2400; f = face(545, font); H = 1180; t = Image.new("L", (W, H), 0); d = ImageDraw.Draw(t); x = (W - sum(f.getlength(c) for c in word) - 6 * (len(word) - 1)) / 2 + 24
+    for c in word: d.text((x, 800), c, font=f, fill=255, anchor="ls"); x += f.getlength(c) + 6
+    sw = 1990; m = ST.resize((sw, int(sw * .50)), Image.LANCZOS); M = Image.new("L", (W, H), 0); M.paste(m, ((W - sw) // 2, 118)); from PIL import ImageFilter
+    halo = M.filter(ImageFilter.MaxFilter(13)); a = np.asarray(t, float) * (1 - np.asarray(halo, float) / 255); s = np.asarray(M, float); al = np.maximum(a, s); rgb = np.where((s > a)[..., None], np.array(COPPER if dark else COPPER_L), np.array(EGG if dark else (38, 34, 30)))
+    im = Image.fromarray(np.dstack([rgb, al]).astype("uint8"), "RGBA")
+    if ground: g = Image.new("RGBA", im.size, ground + (255,)); g.alpha_composite(im); im = g
+    return im.resize((w, w * H // W), Image.LANCZOS)
 
 if __name__ == "__main__":
     if "--sheet" in sys.argv:
-        a = Image.new("RGB", (1180, 480), (239, 235, 227)); big = render(440); a.paste(big, (15, 20), big); m = render(300, False); a.paste(m, (470, 20), m)
-        for s, x, y in ((128, 470, 335), (64, 612, 335), (48, 690, 335), (32, 752, 335), (16, 800, 335)): m = render(s); a.paste(m, (x, y), m)
-        for s, z, y in ((32, 7, 20), (16, 13, 255)): m = render(s).resize((s * z,) * 2, 0); a.paste(m, (850, y), m)
+        a = Image.new("RGB", (1180, 560), BONE); m = logo(700, ground=INK); a.paste(m, (20, 20), m); m = logo(400, False); a.paste(m, (745, 20), m); x = 20
+        for s in (128, 64, 48, 32, 16): m = icon(s); a.paste(m, (x, 400), m); x += s + 16
+        for s, z in ((32, 4), (16, 8)): m = icon(s).resize((s * z,) * 2, 0); a.paste(m, (x, 400), m); x += s * z + 16
         a.save(ROOT / "build/brand.png"); sys.exit()
     BR.mkdir(parents=True, exist_ok=True)
-    for s in (192, 512): render(s).save(OUT / f"icon-{s}.png")
-    render(144, plate=False, grainy=False).save(OUT / "logo.png"); render(1024).save(BR / "mark.png"); render(1024, False).save(BR / "mark-light.png"); render(1024, plate=False).save(BR / "mark-clear.png")
-    sizes = [16, 24, 32, 48, 64, 128, 256]; ims = [render(s) for s in sizes]
+    for s in (192, 512): icon(s).save(OUT / f"icon-{s}.png")
+    for n, d in (("", True), ("-light", False)): symbol(110, d).save(OUT / f"logo{n}.png"); icon(1024, d).save(BR / f"mark{n}.png"); logo(2000, d).save(BR / f"logo{n}.png"); logo(2000, d, INK if d else BONE).save(BR / f"logo{n}-ground.png")
+    sizes = [16, 24, 32, 48, 64, 128, 256]; ims = [icon(s) for s in sizes]
     for f, m in (("favicon.ico", ims[:4]), ("tendril.ico", ims)): m[-1].save(OUT / f, sizes=[i.size for i in m], append_images=m[:-1])
