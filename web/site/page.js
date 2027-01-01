@@ -6,7 +6,7 @@ document.documentElement.dataset.theme = t;
 export const isDark = () => document.documentElement.dataset.theme === "dark";
 const here = document.body.dataset.page;
 const nav = document.createElement("nav");
-nav.innerHTML = `<a class="home" href="${root}"><img src="${root}logo.svg" alt=""><span>tendril</span></a>` +
+nav.innerHTML = `<a class="home" href="${root}"><img src="${root}logo.png" alt=""><span>tendril</span></a>` +
   [["play", "Play"], ["patch", "Patches"], ["hand", "Phone"], ["install", "Install"]].map(([k, n]) => `<a href="${root}${k}/"${k === here ? ' aria-current="page"' : ""}>${n}</a>`).join("") +
   `<button class="round" type="button" id="theme" aria-label="Switch between light and dark"><svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 2a7 7 0 0 1 0 14z" fill="currentColor"/></svg></button>`;
 document.body.prepend(nav);

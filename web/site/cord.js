@@ -2,15 +2,20 @@
 // Copyright (C) 2027 De-Pattern
 // The fibre, as the FM-1 draws it but with every thread: a WebGL cord you can take hold of. Springs as in the engine.
 const N = 48;
+const COLS = 320;
+const VS = `attribute vec2 a; uniform float d[${N}], e[${N}]; varying vec4 s;
+void main(){ float u=a.x*.5+.5, q=u*${N - 1}., k=min(floor(q),${N - 2}.), f=q-k; int i=int(k);
+  int h=i>0?i-1:0, j=i+1, l=i<${N - 2}?i+2:${N - 1}; float g=1.-f;
+  float w0=g*g*g/6., w1=(3.*f*f*f-6.*f*f+4.)/6., w2=(3.*g*g*g-6.*g*g+4.)/6., w3=f*f*f/6.;
+  float v0=-g*g*.5, v1=(3.*f*f-4.*f)*.5, v2=-(3.*g*g-4.*g)*.5, v3=f*f*.5;
+  s=vec4(d[h]*w0+d[i]*w1+d[j]*w2+d[l]*w3, e[h]*w0+e[i]*w1+e[j]*w2+e[l]*w3, (d[h]*v0+d[i]*v1+d[j]*v2+d[l]*v3)*${N - 1}., u); gl_Position=vec4(a,0.,1.); }`;
 const FS = `precision highp float;
-uniform vec2 res; uniform float d[${N}], e[${N}], time, flow, dark, cold, thick; uniform vec4 bead[16]; uniform vec4 pin[2];
+uniform vec2 res; varying vec4 s; uniform float time, flow, dark, cold, thick; uniform vec4 bead[16]; uniform vec4 pin[2];
 float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y); }
-vec3 at(float u){ float q=clamp(u,0.,.9999)*${N - 1}.; int k=int(q); float f=fract(q); f=f*f*(3.-2.*f); float a=0.,b=0.,ea=0.,eb=0.;
-  for(int i=0;i<${N};i++){ if(i==k){a=d[i];ea=e[i];} if(i==k+1){b=d[i];eb=e[i];} } return vec3(mix(a,b,f),mix(ea,eb,f),(b-a)*${N - 1}.); }
 vec4 ball(vec4 o,vec2 p,vec3 c,float r,vec3 col,float glow){ vec2 q=(p-c.xy)/r; float l=dot(q,q); float a=smoothstep(1.+2.5/(r*res.y),1.-2.5/(r*res.y),l); if(a<=0.) return o; float z=sqrt(max(0.,1.-l)); vec3 n=vec3(q,z);
-  float k=.3+.78*max(0.,dot(n,normalize(vec3(-.5,.65,.6))))+glow; float s=pow(max(0.,dot(n,normalize(vec3(-.32,.5,.85)))),60.); vec3 h=col*k+s*.75+col*.18*max(0.,-n.y)*(1.-dark); return vec4(mix(o.rgb*o.a,h,a),mix(o.a,1.,a)); }
-void main(){ vec2 p=gl_FragCoord.xy/res.y; float W=res.x/res.y,u=p.x/W; vec3 s=at(u); float cy=.5+s.x+.008*sin(u*8.+time*.4);
+  float k=.3+.78*max(0.,dot(n,normalize(vec3(-.5,.65,.6))))+glow; float s=pow(max(0.,dot(n,normalize(vec3(-.32,.5,.85)))),60.); vec3 h=col*k+s*.75+col*.18*max(0.,-n.y)*(1.-dark); return vec4(mix(o.rgb,min(h,1.),a),mix(o.a,1.,a)); }
+void main(){ vec2 p=gl_FragCoord.xy/res.y; float W=res.x/res.y,u=s.w; float cy=.5+s.x+.008*sin(u*8.+time*.4);
   float slope=s.z/W; float r=thick*(.62+.5*s.y)*(1.-.10*clamp(abs(s.z),0.,2.));
   for(int i=0;i<2;i++){ float w=max(0.,1.-abs(p.x-pin[i].x)/.085)*pin[i].z; r*=1.-.34*w*w*(3.-2.*w); }
   float y=(p.y-cy)/sqrt(1.+slope*slope), t=y/r; vec4 o=vec4(0.);
@@ -23,13 +28,12 @@ void main(){ vec2 p=gl_FragCoord.xy/res.y; float W=res.x/res.y,u=p.x/W; vec3 s=a
     float dif=max(0.,dot(n,normalize(vec3(-.35,.7,.62)))); float ao=mix(.32,1.,sqrt(st))*(.55+.45*z);
     float sp=pow(max(0.,dot(n,normalize(vec3(-.15,.55,.86)))),mix(26.,70.,cold));
     vec3 h=col*(.20+.98*dif)*ao*(.80+.26*fib+.14*fib2)+sp*mix(.16,.5,cold)*st+col*.16*max(0.,-t)*(1.-dark); 
-    h+=mix(vec3(.9,.45,.2),vec3(.5,.7,.9),cold)*pow(1.-z,3.)*.12*st; o=vec4(mix(vec3(0.),h,a),mix(o.a,1.,a)); } else o.rgb=vec3(0.);
-  if(o.a>0.) o.rgb/=max(o.a,.001);
-  for(int i=0;i<16;i++) if(bead[i].z>.001){ float k=mod(bead[i].w,4.); vec3 c=k<1.?vec3(.90,.56,.28):k<2.?vec3(.44,.64,.48):k<3.?vec3(.76,.34,.28):vec3(.44,.58,.78); o=ball(o,p,vec3(bead[i].xy,0.),bead[i].z,c,.12); o.rgb/=max(o.a,.001); }
-  for(int i=0;i<2;i++) if(pin[i].z>.01){ vec3 q=at(pin[i].x/W); float c2=.5+q.x, rr=thick*(.62+.5*q.y)*.66; vec3 m=mix(vec3(.5,.47,.44),vec3(.76,.74,.7),dark);
-    float ln=smoothstep(.0035,.0015,abs(p.x-pin[i].x))*step(rr+.03,abs(p.y-c2))*smoothstep(rr+.19,rr+.03,abs(p.y-c2))*pin[i].z; o=vec4(mix(o.rgb*o.a,m,ln),mix(o.a,1.,ln)); o.rgb/=max(o.a,.001);
-    o=ball(o,p,vec3(pin[i].x,c2+rr+.026,0.),.027*pin[i].z,m,0.); o.rgb/=max(o.a,.001); o=ball(o,p,vec3(pin[i].x,c2-rr-.026,0.),.027*pin[i].z,m,0.); o.rgb/=max(o.a,.001); }
-  gl_FragColor=vec4(o.rgb*o.a,o.a); }`;
+    h+=mix(vec3(.9,.45,.2),vec3(.5,.7,.9),cold)*pow(1.-z,3.)*.12*st; o=vec4(min(h,1.)*a,mix(o.a,1.,a)); }
+  for(int i=0;i<16;i++) if(bead[i].z>.001){ float k=mod(bead[i].w,4.); vec3 c=k<1.?vec3(.90,.56,.28):k<2.?vec3(.44,.64,.48):k<3.?vec3(.76,.34,.28):vec3(.44,.58,.78); o=ball(o,p,vec3(bead[i].xy,0.),bead[i].z,c,.12); }
+  for(int i=0;i<2;i++) if(pin[i].z>.01){ float c2=pin[i].y, rr=pin[i].w; vec3 m=mix(vec3(.5,.47,.44),vec3(.76,.74,.7),dark); float far=abs(p.y-c2);
+    float ln=smoothstep(.0035,.0015,abs(p.x-pin[i].x))*step(rr+.03,far)*smoothstep(rr+.19,rr+.03,far)*pin[i].z; o=vec4(mix(o.rgb,m,ln),mix(o.a,1.,ln));
+    o=ball(o,p,vec3(pin[i].x,c2+rr+.026,0.),.027*pin[i].z,m,0.); o=ball(o,p,vec3(pin[i].x,c2-rr-.026,0.),.027*pin[i].z,m,0.); }
+  gl_FragColor=o; }`;
 export class Cord {
   constructor(canvas, opt = {}) {
     this.c = canvas; this.o = { thick: 0.17, tension: 620, give: 9, damp: 7, hands: false, dark: () => false, ...opt };
@@ -38,8 +42,8 @@ export class Cord {
     const gl = this.gl = canvas.getContext("webgl", { premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: !!opt.keep });
     if (!gl) { canvas.hidden = true; return; }
     const sh = (k, s) => { const x = gl.createShader(k); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(x)); return x; };
-    const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, "attribute vec2 a; void main(){ gl_Position=vec4(a,0.,1.); }")); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p); gl.useProgram(p);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(p, 0, "a"); gl.vertexAttribPointer(gl.getAttribLocation(p, "a"), 2, gl.FLOAT, false, 0, 0);
+    const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p); gl.useProgram(p);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(Array.from({ length: 2 * (COLS + 1) }, (_, i) => [(i >> 1) / COLS * 2 - 1, i & 1 ? 1 : -1]).flat()), gl.STATIC_DRAW); { const at = gl.getAttribLocation(p, "a"); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0); }
     this.u = (n) => this.loc[n] ??= gl.getUniformLocation(p, n); this.loc = {};
     if (!opt.manual) { this.listen(); let was = 0; const f = (t) => { this.step(Math.min(0.033, (t - was) / 1000 || 0.016)); was = t; this.draw(); requestAnimationFrame(f); }; requestAnimationFrame(f); }
   }
@@ -63,6 +67,6 @@ export class Cord {
     if (!this.o.manual && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; } gl.viewport(0, 0, c.width, c.height); const W = c.width / c.height, u = this.u;
     gl.uniform2f(u("res"), c.width, c.height); gl.uniform1fv(u("d"), this.d); gl.uniform1fv(u("e"), this.e); gl.uniform1f(u("time"), this.t); gl.uniform1f(u("flow"), this.flow); gl.uniform1f(u("dark"), this.o.dark() ? 1 : 0); gl.uniform1f(u("cold"), this.cold); gl.uniform1f(u("thick"), this.o.thick);
     const b = new Float32Array(64); this.beads.slice(0, 16).forEach((q, i) => b.set([q.x * W, 0.5 + this.at(q.x) + q.y * this.o.thick, q.r, q.c], i * 4)); gl.uniform4fv(u("bead"), b);
-    gl.uniform4fv(u("pin"), new Float32Array(this.pins.flatMap((q) => [q[0] * W, 0, q[1], 0]))); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform4fv(u("pin"), new Float32Array(this.pins.flatMap((q) => [q[0] * W, 0.5 + this.at(q[0]), q[1], this.o.thick * (0.62 + 0.5 * this.e[Math.round(q[0] * (N - 1))]) * 0.66]))); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 2 * (COLS + 1));
   }
 }
