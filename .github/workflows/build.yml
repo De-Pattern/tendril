@@ -47,3 +47,14 @@ jobs:
             app/build/*.fwsc
             app/build/*.bin
             app/build/firmware.json
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+        with: {version: 3.1.74, actions-cache-folder: emsdk-cache}
+      - run: pip install --break-system-packages Pillow==11.1.0
+      - run: sh tools/fetch_platform.sh
+      - run: python3 platform/fm1-base/tools/build.py app --web
+      - uses: actions/upload-artifact@v4
+        with: {name: emu, path: app/build/emu}

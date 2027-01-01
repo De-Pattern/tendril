@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * Copyright (C) 2027 De-Pattern */
 /* TENDRIL: the instrument around the engine. Part of the unity build (device/unity.c, host/plat_host.c). */
+#include <string.h>
 #include "params.h"
 #include "seq.h"
 #include "motion.h"
@@ -197,6 +198,14 @@ static void midi_in(void)
     }
 }
 
+#ifdef PLAT_WEB                            /* the emulator's input: the page writes frames here (stereo, +-1) */
+#define WIN 8192u
+static float win[2 * WIN]; static uint32_t win_w, win_r;
+__attribute__((used, visibility("default"))) float *tendril_in(void) { return win; }
+__attribute__((used, visibility("default"))) uint32_t tendril_in_at(void) { return win_w % WIN; }
+__attribute__((used, visibility("default"))) void tendril_in_add(uint32_t n) { win_w += n; if (win_w - win_r > 2048u) win_r = win_w - 1024u; }
+#endif
+
 /* ----------------------------------------------------------------- render --- */
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
@@ -215,7 +224,10 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     if (load_shed) { load_shed = 0; calm = 0; grain_cap = grain_cap > 8 ? grain_cap - 2 : 6; td_limit(grain_cap); }
     else if (++calm > 340u && grain_cap < TD_GRAINS) { calm = 0; td_limit(++grain_cap); }
     for (i = 0; i < 2 * n; i++) in[i] = u ? (float)u[i] * (1.0f / 8388608.0f) : 0.0f;
-    td_render(in, out, (int)n);
+#ifdef PLAT_WEB
+    for (i = 0; i < n && win_r != win_w; i++, win_r++) { in[2 * i] += win[2 * (win_r % WIN)]; in[2 * i + 1] += win[2 * (win_r % WIN) + 1]; }
+#endif
+    PLAT_FAR(td_render)(in, out, (int)n);          /* (it runs from RAM: app/tools/ram_engine.py) */
     for (i = 0; i < n; i++) {
         gain += (to - gain) * 0.004f;
         lr[2 * i] = (int32_t)(out[2 * i] * gain);

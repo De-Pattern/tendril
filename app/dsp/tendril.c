@@ -27,7 +27,7 @@ INL float rootf(float x)                           /* sqrt, to 0.01 % */
     u.f *= 1.5f - 0.5f * x * u.f * u.f;
     return x * u.f;
 }
-float td_exp2(float x)
+INL float ex2(float x)
 {
     union { float f; uint32_t i; } u;
     int32_t n;
@@ -40,12 +40,14 @@ float td_exp2(float x)
     return u.f * (1.0000026f + f * (0.6930038f + f * (0.2414427f + f * (0.0520115f + f * 0.0135342f))));
 }
 static float sine[1025];
-float td_sin(float t)
+INL float sn(float t)
 {
     float x = fracf(t) * 1024.0f;
     int i = (int)x & 1023;
     return sine[i] + (x - (float)(int)x) * (sine[i + 1] - sine[i]);
 }
+float td_sin(float t) { return sn(t); }
+float td_exp2(float x) { return ex2(x); }
 static uint32_t rng = 0x2545F491u;
 INL float rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return (float)(rng >> 8) * (1.0f / 16777216.0f); }
 INL float rnd2(void) { return 2.0f * rnd() - 1.0f; }
@@ -224,7 +226,7 @@ static void grain_start(int li, float u, float semis, float amp, float size_s, i
     for (i = 0; i < S.limit; i++) if (!S.g[i].on) { k = i; break; }
     if (k < 0) return;                             /* all sounding: this one is not born (never steal: no clicks) */
     g = &S.g[k];
-    rate = td_exp2(semis * (1.0f / 12.0f));
+    rate = ex2(semis * (1.0f / 12.0f));
     if (rate > 4) rate = 4;
     rate /= (float)S.dec;
     sz = clampf(size_s * TD_RATE, 200.0f, 60000.0f);
@@ -246,7 +248,7 @@ static void grain_start(int li, float u, float semis, float amp, float size_s, i
     g->rel = maxf(g->rel, 64.0f / sz);
     g->iatk = 1.0f / g->atk; g->irel = 1.0f / g->rel;
     place = clampf(B(P_L0 + 6 * li + PL_PAN) + rnd2() * U(P_SPREAD), -1, 1) * 0.125f + 0.125f;
-    wl = td_sin(place + 0.25f); wr = td_sin(place);
+    wl = sn(place + 0.25f); wr = sn(place);
     g->amp = amp;
     g->gl = wl * amp; g->gr = wr * amp;
     g->loop = (uint8_t)li; g->dying = 0; g->on = 1;
@@ -255,7 +257,7 @@ static void grain_start(int li, float u, float semis, float amp, float size_s, i
 static void loops_step(int n)
 {
     const float dt = (float)n / TD_RATE, dens = U(P_DENS), swell = S.swell;
-    const float size = 0.012f * td_exp2(U(P_SIZE) * 6.2f) * (1.0f + 1.5f * swell);      /* 12 .. 880 ms */
+    const float size = 0.012f * ex2(U(P_SIZE) * 6.2f) * (1.0f + 1.5f * swell);      /* 12 .. 880 ms */
     const float over = 0.6f + 5.0f * dens * dens + 2.0f * swell;                         /* grains at once, a loop */
     const float rattle = gest(3, P_RATTLE), twp = B(P_TWPHASE), twg = B(P_TWGAIN), twx = B(P_TWPOS), path = U(P_PATHAMT);
     const int8_t (*hear)[4] = TWINE[(int)clampf(V[P_TWPAT], 0, 4)];
@@ -264,7 +266,7 @@ static void loops_step(int n)
     corner[0] = (1 - S.sx) * (1 - S.sy); corner[1] = S.sx * (1 - S.sy); corner[2] = (1 - S.sx) * S.sy; corner[3] = S.sx * S.sy;
     for (i = 0; i < 4; i++) {
         float secs = maxf(0.03f, U(P_L0 + 6 * i + PL_LEN) * U(P_L0 + 6 * i + PL_LEN) * (float)S.n * (float)S.dec / TD_RATE), c = 0;
-        for (j = 0; j < 4; j++) if (hear[i][j]) c += (float)hear[i][j] * td_sin(S.l[j].ph - S.l[i].ph);
+        for (j = 0; j < 4; j++) if (hear[i][j]) c += (float)hear[i][j] * sn(S.l[j].ph - S.l[i].ph);
         dph[i] = B(P_L0 + 6 * i + PL_SPEED) * 2.0f * dt / secs + twp * 0.9f * c * dt;    /* coupled, they pull together or apart */
     }
     norm = 1.0f / rootf(1.0f + over * 1.1f);
@@ -348,7 +350,7 @@ TD_HOT static void grain_run(grain_t *g, float *out, int n, float bend, float *e
 static void grains_run(float *out, int n)
 {
     float env[4] = {0, 0, 0, 0}, growl = gest(4, P_GROWL), bite = gest(2, P_BITE);
-    float fm = 1.0f + growl * 0.05f * td_sin(S.growl_ph * 0.5f) + 0.0f;
+    float fm = 1.0f + growl * 0.05f * sn(S.growl_ph * 0.5f) + 0.0f;
     int i;
     for (i = 0; i < TD_GRAINS; i++) {
         grain_t *g = &S.g[i];
@@ -373,7 +375,7 @@ static void grains_run(float *out, int n)
 /* ------------------------------------------------------------------- body --- */
 static void body_write(const float *in, const float *wet, int n)
 {
-    const float keep = U(P_DECAY) * 0.98f, flow = U(P_FLOW), feed = U(P_FEED) * 0.9f, gain = td_exp2(V[P_INGAIN] * (1.0f / 6.0f));
+    const float keep = U(P_DECAY) * 0.98f, flow = U(P_FLOW), feed = U(P_FEED) * 0.9f, gain = ex2(V[P_INGAIN] * (1.0f / 6.0f));
     const int dec = 1 << (int)clampf(V[P_TIME], 0, 2);
     float pk = 0;
     int i;
@@ -419,7 +421,7 @@ void td_peaks(uint8_t *out, int cols)
 #define HALF (TD_BLOCK / 2)
 #define HR (TD_RATE * 0.5f)
 INL float svf(svf_t *f, float st, float q, float x) { f->lo += st * f->bp; f->bp += st * (x - f->lo - q * f->bp); return f->bp; }
-static float svf_hz(float hz) { return minf(2.0f * td_sin(0.5f * minf(hz, 6400.0f) / HR), 1.35f); }
+static float svf_hz(float hz) { return minf(2.0f * sn(0.5f * minf(hz, 6400.0f) / HR), 1.35f); }
 
 static struct { svf_t a[8], p[8], body[2]; float st[8], mv[8], fast[8], slow[8], place[8], goes[8], g[8][2], last[2], skin, wet, level, c, s, re[4][4], im[4][4], rz; uint8_t sw[8]; } W;
 static const float AP_R[4] = {0.47940087f, 0.87621849f, 0.97659759f, 0.99749917f}, AP_I[4] = {0.16175850f, 0.73302892f, 0.94534971f, 0.99059915f};
@@ -427,9 +429,9 @@ INL float ap(float *z, float k, float x) { float y = k * (x + z[3]) - z[1]; z[1]
 
 static void water(float *io, int h)                /* the sound plays through narrow bands that its own swells open */
 {
-    const float mix = U(P_WMIX), base = 110.0f * td_exp2(U(P_WDEPTH) * 3.0f), fall = 0.05f * td_exp2((0.55f - U(P_WSIZE)) * 5.0f);
-    const float sh = V[P_WSHIFT], hz = (td_exp2(absf(sh) * (9.97f / 63.0f)) - 1.0f) * (sh < 0 ? -1.0f : 1.0f);
-    const float dc = td_sin(hz / HR + 0.25f), ds = td_sin(hz / HR);
+    const float mix = U(P_WMIX), base = 110.0f * ex2(U(P_WDEPTH) * 3.0f), fall = 0.05f * ex2((0.55f - U(P_WSIZE)) * 5.0f);
+    const float sh = V[P_WSHIFT], hz = (ex2(absf(sh) * (9.97f / 63.0f)) - 1.0f) * (sh < 0 ? -1.0f : 1.0f);
+    const float dc = sn(hz / HR + 0.25f), ds = sn(hz / HR);
     float skin[HALF], low[HALF], mv[HALF], L[HALF], R[HALF], ss = 0, ws = 0, k;
     int i, b, j;
     if (mix <= 0) { for (b = 0; b < 8; b++) S.view.water[b] *= 0.9f; return; }
@@ -446,7 +448,7 @@ static void water(float *io, int h)                /* the sound plays through na
         L[i] = R[i] = 0;
     }
     for (b = 0; b < 8; b++) {
-        float sum = 0, r, sw, g, gl, gr, dl, dr, to = svf_hz(base * td_exp2((float)b * 0.62f));
+        float sum = 0, r, sw, g, gl, gr, dl, dr, to = svf_hz(base * ex2((float)b * 0.62f));
         W.st[b] += (to - W.st[b]) * 0.3f;
         for (i = 0; i < h; i++) sum += absf(svf(&W.a[b], W.st[b], 0.33f, skin[i]));
         sum /= (float)h;
@@ -477,7 +479,7 @@ static void water(float *io, int h)                /* the sound plays through na
 static struct { svf_t a[12], p[12]; float lev[12], g[12], ph[TD_NOTES], w[TD_NOTES], pw, mk, air; } K;
 static void vockeys(float *io, int h)              /* twelve bands of the sound, given to saws on your keys */
 {
-    const float mix = U(P_VMIX), dec = 0.45f * td_exp2(-7.0f * U(P_VDECAY)), own = clampf(-B(P_VCARR), 0, 1), below = clampf(B(P_VCARR), 0, 1);
+    const float mix = U(P_VMIX), dec = 0.45f * ex2(-7.0f * U(P_VDECAY)), own = clampf(-B(P_VCARR), 0, 1), below = clampf(B(P_VCARR), 0, 1);
     float car[HALF], src[HALF], air[HALF], L[HALF], R[HALF], inc[TD_NOTES], pw = 0, mk = 0, loud, nv = 0;
     int i, b, j, any = 0;
     if (mix <= 0) { for (b = 0; b < 12; b++) S.view.voc[b] *= 0.9f; return; }
@@ -485,7 +487,7 @@ static void vockeys(float *io, int h)              /* twelve bands of the sound,
     for (j = 0; j < TD_NOTES; j++) {
         float to = any ? (float)S.note[j].held : (j < 3), nt = S.note[j].held || any ? S.note[j].note : 48.0f + V[P_PITCH] + (float)(j * 7 + (j == 2));
         K.w[j] += (to - K.w[j]) * 0.2f; nv += K.w[j];
-        inc[j] = minf(0.4f, 440.0f * td_exp2((nt - 69.0f) / 12.0f) / HR);
+        inc[j] = minf(0.4f, 440.0f * ex2((nt - 69.0f) / 12.0f) / HR);
     }
     for (i = 0; i < h; i++) {
         float s = 0, x = 0.5f * (io[2 * i] + io[2 * i + 1]);
@@ -502,7 +504,7 @@ static void vockeys(float *io, int h)              /* twelve bands of the sound,
         car[i] = s * (0.35f / (1.0f + 0.5f * nv)) * (1 - own) + own * x + rnd2() * 0.02f;
     }
     for (b = 0; b < 12; b++) {
-        float hz = 130.0f * td_exp2((float)b * 0.46f), sa = svf_hz(hz), sp = svf_hz(hz * td_exp2(B(P_VFORM) * 1.5f)), sum = 0, g, d, pl = (b & 1) ? 0.8f : 0.45f;
+        float hz = 130.0f * ex2((float)b * 0.46f), sa = svf_hz(hz), sp = svf_hz(hz * ex2(B(P_VFORM) * 1.5f)), sum = 0, g, d, pl = (b & 1) ? 0.8f : 0.45f;
         for (i = 0; i < h; i++) sum += absf(svf(&K.a[b], sa, 0.25f, src[i]));
         sum /= (float)h;
         K.lev[b] += (sum - K.lev[b]) * (sum > K.lev[b] ? 0.5f : dec);
@@ -536,7 +538,7 @@ static void fft(float *re, float *im)
 }
 static void spectra(float *io, int h)
 {
-    const float mix = U(P_SMIX), slide = V[P_SSLIDE] >= 127 ? 0.0f : 0.5f * td_exp2(-7.0f * U(P_SSLIDE)), tr = td_exp2(V[P_SSHIFT] / 12.0f);
+    const float mix = U(P_SMIX), slide = V[P_SSLIDE] >= 127 ? 0.0f : 0.5f * ex2(-7.0f * U(P_SSLIDE)), tr = ex2(V[P_SSHIFT] / 12.0f);
     const int focus = 1 + (int)(U(P_SFOCUS) * 15.0f);
     float L[HALF], R[HALF];
     int i, k, n;
@@ -647,7 +649,7 @@ void td_render(const float *in, float *out, int n)
         S.growl_ph += (78.0f + 30.0f * growl) / TD_RATE; if (S.growl_ph >= 2) S.growl_ph -= 2;
         am = 1.0f; 
         if (flut > 0) { t = S.fl_ph < 0.35f ? S.fl_ph / 0.35f : 1 - (S.fl_ph - 0.35f) / 0.65f; am *= 1 - flut * 0.95f * (1 - smooth(t)); }
-        if (growl > 0) am *= 1 - growl * 0.75f * (0.5f + 0.5f * td_sin(S.growl_ph));
+        if (growl > 0) am *= 1 - growl * 0.75f * (0.5f + 0.5f * sn(S.growl_ph));
         for (c = 0; c < 2; c++) {
             float x = sat(wet[2 * i + c] * am * (1 + 0.8f * S.swell) * drive) * comp;
             S.lp[c] += 0.085f * (x - S.lp[c]);
@@ -669,7 +671,7 @@ void td_render(const float *in, float *out, int n)
         }
     }
     body_write(in, wet, n);
-    lvl = U(P_LEVEL) * U(P_LEVEL) * 2.2f; dry = U(P_DRY) * U(P_DRY) * td_exp2(V[P_INGAIN] * (1.0f / 6.0f));
+    lvl = U(P_LEVEL) * U(P_LEVEL) * 2.2f; dry = U(P_DRY) * U(P_DRY) * ex2(V[P_INGAIN] * (1.0f / 6.0f));
     for (i = 0; i < n; i++) {
         S.gain_lvl += (lvl - S.gain_lvl) * 0.003f; S.gain_dry += (dry - S.gain_dry) * 0.003f;
         for (c = 0; c < 2; c++) {
@@ -682,7 +684,7 @@ void td_render(const float *in, float *out, int n)
     }
     for (i = 0; i < TD_NODES; i++) { S.view.node[i] = S.d[i]; S.view.vel[i] = S.v[i]; }
     S.view.hand[0] = S.hand[0]; S.view.hand[1] = S.hand[1]; S.view.grip = 0.03f + 0.22f * U(P_GRIP);
-    S.view.seed_x = S.sx; S.view.seed_y = S.sy; S.view.frozen = (uint8_t)td_frozen();
+    S.view.seed_x = S.sx; S.view.seed_y = S.sy; S.view.frozen = S.rec_to < 0.5f;
     S.view.out_peak = maxf(pk, S.view.out_peak * 0.94f); S.view.head = (float)S.w / (float)S.n;
     (void)held;
 }
@@ -713,14 +715,14 @@ int td_seed_step(void)
         uint32_t q;
         S.seed_rng = S.seed_rng * 1664525u + 1013904223u;
         nz = (float)(int32_t)S.seed_rng * (1.0f / 2147483648.0f);
-#define OSC(j, h) (sd_ph[j] = fracf(sd_ph[j] + (h) / sr), td_sin(sd_ph[j]))
+#define OSC(j, h) (sd_ph[j] = fracf(sd_ph[j] + (h) / sr), sn(sd_ph[j]))
         switch (w) {
-        case 0: for (k = 0; k < 7; k++) y += OSC(k, hz * (float)(2 * k + 1) * (1 + 0.0007f * (float)k)) * (k < 3 ? 0.5f : 0.2f) / (1.0f + 0.5f * (float)k); y = y * edge * (0.7f + 0.3f * td_sin(t * 2.5f)) + nz * 0.02f * edge; break;
-        case 1: e = td_exp2(-4.0f * sec); y = (OSC(0, hz) * 0.5f + OSC(1, hz * 2.756f) * 0.3f * e + OSC(2, hz * 5.404f) * 0.2f * e * e + OSC(3, hz * 0.501f) * 0.2f) * td_exp2(-2.2f * sec) * edge; break;
-        case 2: for (k = 0; k < 9; k++) { float h = hz * (float)(k + 1), a = 1.0f / (1.0f + absf(h - 640) * 0.006f) + 0.5f / (1.0f + absf(h - 1150) * 0.005f) + 0.2f / (1.0f + absf(h - 2700) * 0.004f); y += OSC(k, h * (1 + 0.004f * td_sin(sec * 5.1f + (float)k * 0.1f))) * a; } y *= 0.33f * edge; break;
-        case 3: q = (uint32_t)(t * 9.0f); e = t * 9.0f - (float)q; y = OSC(0, hz * (1 + 0.5f * (float)(q % 5u)) * (1 + 1.2f * e)) * td_exp2(-16.0f * e) * 0.6f * minf(1, e * 60) + nz * 0.05f * (0.5f + 0.5f * td_sin(t * 0.4f)); break;
-        case 4: e = td_exp2(-3.0f * sec); for (k = 0; k < 8; k++) y += OSC(k, hz * (float)(k + 1) * (1 + 0.0003f * (float)(k * k))) * td_exp2(-sec * (1.2f + 1.5f * (float)k)) / (float)(k + 1); y = (y * 0.55f + nz * 0.25f * td_exp2(-90 * sec)) * edge; (void)e; break;
-        default: for (k = 0; k < 6; k++) y += OSC(k, hz * (float)(k + 1) * (1 + 0.002f * (float)(k & 1))) / (1.0f + (float)k * 0.8f); y = sat(y * (1.2f + td_sin(t * 1.3f))) * 0.5f * edge + nz * 0.03f; break;
+        case 0: for (k = 0; k < 7; k++) y += OSC(k, hz * (float)(2 * k + 1) * (1 + 0.0007f * (float)k)) * (k < 3 ? 0.5f : 0.2f) / (1.0f + 0.5f * (float)k); y = y * edge * (0.7f + 0.3f * sn(t * 2.5f)) + nz * 0.02f * edge; break;
+        case 1: e = ex2(-4.0f * sec); y = (OSC(0, hz) * 0.5f + OSC(1, hz * 2.756f) * 0.3f * e + OSC(2, hz * 5.404f) * 0.2f * e * e + OSC(3, hz * 0.501f) * 0.2f) * ex2(-2.2f * sec) * edge; break;
+        case 2: for (k = 0; k < 9; k++) { float h = hz * (float)(k + 1), a = 1.0f / (1.0f + absf(h - 640) * 0.006f) + 0.5f / (1.0f + absf(h - 1150) * 0.005f) + 0.2f / (1.0f + absf(h - 2700) * 0.004f); y += OSC(k, h * (1 + 0.004f * sn(sec * 5.1f + (float)k * 0.1f))) * a; } y *= 0.33f * edge; break;
+        case 3: q = (uint32_t)(t * 9.0f); e = t * 9.0f - (float)q; y = OSC(0, hz * (1 + 0.5f * (float)(q % 5u)) * (1 + 1.2f * e)) * ex2(-16.0f * e) * 0.6f * minf(1, e * 60) + nz * 0.05f * (0.5f + 0.5f * sn(t * 0.4f)); break;
+        case 4: e = ex2(-3.0f * sec); for (k = 0; k < 8; k++) y += OSC(k, hz * (float)(k + 1) * (1 + 0.0003f * (float)(k * k))) * ex2(-sec * (1.2f + 1.5f * (float)k)) / (float)(k + 1); y = (y * 0.55f + nz * 0.25f * ex2(-90 * sec)) * edge; (void)e; break;
+        default: for (k = 0; k < 6; k++) y += OSC(k, hz * (float)(k + 1) * (1 + 0.002f * (float)(k & 1))) / (1.0f + (float)k * 0.8f); y = sat(y * (1.2f + sn(t * 1.3f))) * 0.5f * edge + nz * 0.03f; break;
         }
 #undef OSC
         q = S.w + (uint32_t)i; while (q >= S.n) q -= S.n;
