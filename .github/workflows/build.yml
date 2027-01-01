@@ -45,13 +45,6 @@ jobs:
             git checkout d179b4484759423312073f5fbb232501aa491047
           }
       - run: sh tools/build.sh ${{ inputs.version && format('--release {0}', inputs.version) || '' }}
-      - if: ${{ inputs.version }}
-        run: |
-          ls app/build/*.fwsc
-          python3 platform/fm1-base/tools/make_site.py app "$(ls app/build/*-${{ inputs.version }}.fwsc)" ${{ inputs.version }} build/installer
-      - if: ${{ inputs.version }}
-        uses: actions/upload-artifact@v4
-        with: {name: installer, path: build/installer}
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
@@ -70,3 +63,18 @@ jobs:
       - run: python3 platform/fm1-base/tools/build.py app --web
       - uses: actions/upload-artifact@v4
         with: {name: emu, path: app/build/emu}
+  installer:
+    if: ${{ inputs.version }}
+    needs: [firmware, web]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install --break-system-packages Pillow==11.1.0
+      - run: sh tools/fetch_platform.sh
+      - uses: actions/download-artifact@v4
+        with: {name: firmware, path: app/build}
+      - uses: actions/download-artifact@v4
+        with: {name: emu, path: app/build/emu}
+      - run: python3 platform/fm1-base/tools/make_site.py app "$(ls app/build/*-${{ inputs.version }}.fwsc)" ${{ inputs.version }} build/installer
+      - uses: actions/upload-artifact@v4
+        with: {name: installer, path: build/installer}
