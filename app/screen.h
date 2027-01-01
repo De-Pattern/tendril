@@ -478,7 +478,7 @@ static void pic_seq(void)                         /* sixteen strokes, each as ta
 static void label(int x, int y, const felucca_font_t *f, const char *s, col_t c) { if (!off_strip((float)y, (float)(y + f->h))) cv_text(x, y - sc_y0, f, s, c565(c)); }
 static void pic_set(void)
 {
-    static const char *const BT[] = {"OFF", "READY", "CONNECTED"};
+    static const char *const BT[] = {"OFF", "MIDI READY", "MIDI CONNECTED"}, *const BI[] = {"OFF", "AUDIO READY", "FIND TENDRIL", "CONNECTED", "SOUND IN"};
     char t[24];
     int bat = plat_battery(), i, y = 46;
     static uint32_t cpu, at; if (plat_ms() - at > 500u) { at = plat_ms(); cpu = plat_cpu_pct(); }
@@ -486,7 +486,7 @@ static void pic_set(void)
     t[0] = 0;
     if (bat < 0) cat(t, "READING"); else if (bat == 4) cat(t, "ON USB"); else { static const char *const L[] = {"ALMOST EMPTY", "LOW", "HALF", "FULL"}; cat(t, L[bat]); }
     LINE("BATTERY", t);
-    LINE("BLUETOOTH", BT[!gs.g[G_BLE] ? 0 : plat_ble_connected() ? 2 : 1]);
+    LINE("BLUETOOTH", gs.g[G_BLE] == 2 ? BI[bt_in_state()] : BT[!gs.g[G_BLE] ? 0 : plat_ble_connected() ? 2 : 1]);
     LINE("USB", plat_usb_host_state() == USBH_CONNECTED ? "CONNECTED" : plat_usb_host_state() == USBH_LOOKING ? "LOOKING" : plat_usb_session() ? "COMPUTER" : "NOTHING");
     num(t, (int)cpu); cat(t, "%"); LINE("WORK", t);
     num(t, (int)plat_xruns()); LINE("DROPOUTS", t);
@@ -504,7 +504,7 @@ static void header(void)
         for (i = 0; i < 3; i++) { int f = i < (b == 4 ? 3 : b) || (b == 0 && i == 0 && (plat_ms() >> 9 & 1u)); pen((float)(x + 4 * i), f ? 12 : 20, (float)(x + 4 * i), 22, f ? 0.5f : 0.1f, c, f ? 250 : 150); }
         x -= 13;
     }
-    if (gs.g[G_BLE] && plat_ble_connected()) { arc((float)x, 17, 3.4f, 1, 0.05f, 0.4f, 0, 0, 0.3f, TH.ink, 240); spot((float)x, 17, 0.8f, TH.ink, 250); x -= 13; }
+    if (gs.g[G_BLE] == 2 ? bt_in_state() >= BT_IN_CONNECTED : gs.g[G_BLE] && plat_ble_connected()) { arc((float)x, 17, 3.4f, 1, 0.05f, 0.4f, 0, 0, 0.3f, TH.ink, 240); spot((float)x, 17, 0.8f, TH.ink, 250); x -= 13; }
     if (td_frozen()) { pen((float)x - 2, 13, (float)x - 2, 22, 0.4f, TH.ink, 240); pen((float)x + 2, 13, (float)x + 2, 22, 0.4f, TH.ink, 240); x -= 13; }
     if (mo_rec) spot((float)x, 17, 3, TH.rec, plat_ms() >> 8 & 1u ? 256 : 120); else if (mo_count()) arc((float)x, 17, 3.4f, 1, 0.1f, 0.8f, 0, 0, 0.35f, TH.rec, 250);
 }

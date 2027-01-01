@@ -16,7 +16,7 @@ enum { G_LIGHT, G_LAMPS, G_CHAN, G_CCOUT, G_BLE, G_HOST, G_OCT, G_INLEVEL, G_N }
 static const param_t GLOB[G_N] = {
     {"SCREEN", 0, 1, 0, F_LIST, 0, "DARK\0LIGHT\0"}, {"BUTTONS", 0, 4, 2, F_LIST, 0, "OFF\0LOW\0MID\0HIGH\0FULL\0"},
     {"CHANNEL", 0, 16, 0, F_LIST, 0, "ALL\0" "1\0" "2\0" "3\0" "4\0" "5\0" "6\0" "7\0" "8\0" "9\0" "10\0" "11\0" "12\0" "13\0" "14\0" "15\0" "16\0"},
-    {"KNOB OUT", 0, 1, 1, F_LIST, 0, "OFF\0ON\0"}, {"BT", 0, 1, 1, F_LIST, 0, "OFF\0ON\0"}, {"USB", 0, 1, 0, F_LIST, 0, "DEVICE\0HOST\0"},
+    {"KNOB OUT", 0, 1, 1, F_LIST, 0, "OFF\0ON\0"}, {"BT", 0, 2, 1, F_LIST, 0, "OFF\0MIDI\0AUDIO\0"}, {"USB", 0, 1, 0, F_LIST, 0, "DEVICE\0HOST\0"},
     {"OCTAVE", -2, 2, 0, F_INT, 0, 0}, {"USB IN", 0, 1, 1, F_LIST, 0, "OFF\0ON\0"},
 };
 static struct { uint32_t magic; int16_t g[G_N], patch; } gs;
@@ -37,7 +37,37 @@ static volatile int want_patch = -1, load_shed, dirty;
 static int grain_cap = TD_GRAINS;
 static uint32_t dirty_at;
 
-int tendril_ble_off(void) { return !gs.g[G_BLE]; }
+int tendril_ble_off(void) { return gs.g[G_BLE] != 1; }
+
+/* ---- Bluetooth audio in (bt/bt_receiver_device.c). The simulator and the emulator have no radio: a stand-in */
+#include "bt/bt_in.h"
+#define BT_OPEN_MS 120000u                        /* open to new phones this long after AUDIO is chosen */
+#ifdef PLAT_HOST
+static int bt_sim;
+int bt_in_on(int on) { bt_sim = on ? BT_IN_PAIRING : BT_IN_OFF; return 1; }
+void bt_in_pair(int on) { if (bt_sim) bt_sim = on ? BT_IN_PAIRING : BT_IN_WAITING; }
+int bt_in_state(void) { return bt_sim; }
+void bt_in_mix(float *lr, uint32_t n) { (void)lr, (void)n; }
+#endif
+static int bt_mode = -1, bt_was; static uint32_t bt_at, bt_open;
+static void bt_poll(void)                         /* the setting applied once the knob has rested: turning past MIDI does not start it */
+{
+    int st;
+    if (bt_mode != gs.g[G_BLE] && plat_ms() - bt_at > 500u) {
+        const int boot = bt_mode < 0, was = bt_mode;
+        bt_mode = gs.g[G_BLE];
+        if (was == 2) bt_in_on(0);
+        if (bt_mode == 2) {
+            if (!bt_in_on(1)) app_say("BLUETOOTH", "NO RADIO");
+            else if (!boot) { bt_in_pair(1); bt_open = plat_ms() | 1u; app_say("BLUETOOTH", "FIND TENDRIL"); }
+        } else if (!boot) plat_ble_enable(bt_mode == 1);
+    }
+    if (bt_open && plat_ms() - bt_open > BT_OPEN_MS) { bt_open = 0; bt_in_pair(0); }
+    st = bt_in_state();
+    if (st >= BT_IN_CONNECTED && bt_was < BT_IN_CONNECTED) { bt_open = 0; app_say("BLUETOOTH", "SOUND IN"); }
+    if (st < BT_IN_CONNECTED && bt_was >= BT_IN_CONNECTED && bt_mode == 2) app_say("BLUETOOTH", "LOST");
+    bt_was = st;
+}
 void app_overload(void) { load_shed = 1; }
 
 /* ---------------------------------------------------------------- patches --- */
@@ -236,6 +266,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     if (load_shed) { load_shed = 0; calm = 0; grain_cap = grain_cap > 8 ? grain_cap - 2 : 6; td_limit(grain_cap); }
     else if (++calm > 340u && grain_cap < TD_GRAINS) { calm = 0; td_limit(++grain_cap); }
     for (i = 0; i < 2 * n; i++) in[i] = u ? (float)u[i] * (1.0f / 8388608.0f) : 0.0f;
+    bt_in_mix(in, n);
 #ifdef PLAT_WEB
     for (i = 0; i < n && win_r != win_w; i++, win_r++) { in[2 * i] += win[2 * (win_r % WIN)]; in[2 * i + 1] += win[2 * (win_r % WIN) + 1]; }
 #endif
@@ -325,7 +356,7 @@ static void knob_out(int i)
 }
 static void glob_apply(int i)
 {
-    if (i == G_BLE) plat_ble_enable(gs.g[G_BLE]);
+    if (i == G_BLE) bt_at = plat_ms();
     else if (i == G_HOST) plat_usb_host(gs.g[G_HOST]);
 }
 static void knob(int k, int e)
@@ -491,6 +522,7 @@ void app_frame(void)
 {
     input();
     td_seed_step();
+    bt_poll();
     if (plat_usb_lost()) { uint32_t f = plat_lock(); td_notes_off(); plat_unlock(f); }
     switch (plat_usb_host_msg()) {
     case USBH_MSG_AUDIO: app_say("USB", "SOUND IN"); break;

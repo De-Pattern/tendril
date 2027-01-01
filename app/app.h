@@ -16,6 +16,7 @@
 #define APP_DIM_LEVELS
 #define APP_OVERLOAD
 #define APP_SYSEX
+#define APP_BT_RECEIVER                  /* Bluetooth audio comes in (app/bt, patches/fm1-base/0003), not out */
 #define APP_BLE_AT_BOOT (!tendril_ble_off())
 #define FM1B_ERASE_SLICED 1              /* saving keeps the sound on */
 int tendril_ble_off(void);

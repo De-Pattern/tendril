@@ -1,0 +1,528 @@
+diff -ru a/bt/br/bt_inq.c b/bt/br/bt_inq.c
+--- a/bt/br/bt_inq.c	2027-01-01 15:41:09.088109600 -0500
++++ b/bt/br/bt_inq.c	2027-01-01 15:41:09.967598800 -0500
+@@ -31,6 +31,9 @@
+ #include "../ble/ble_vm.c"                         /* the stored trims in stock V15's VM (read only) */
+ #endif
+ #include "bt_inq_core.c"
++#ifdef APP_BT_MULTIPOINT
++#include "bt_receiver_page.h"
++#endif
+ 
+ #if !FELUCCA_FLASH
+ #error "BT_AUDIO reads the RF trims from flash (FELUCCA_FLASH)"
+@@ -59,7 +62,11 @@
+ /* the table (BR §3), then our own TX buffers inside the engine's 32 KB window */
+ #define BTI_OFF_FHS_TX 4200u                       /* the inquiry scan's FHS payload (18 B) */
+ #define BTI_OFF_EIR_TX 4224u                       /* its EIR (25 B as stock's) */
++#ifdef APP_BT_RECEIVER
++#define BTI_TAB_ALLOC 4352u /* Receiver uses two DM1 TX pairs below 4352, never source DH5 TX. */
++#else
+ #define BTI_TAB_ALLOC (4480u + 2u * 344u)          /* (+ bt_page.c's two DH5 TX buffers, BP_OFF_TXB0 / 1) */
++#endif
+ static uint8_t bti_tab[BTI_TAB_ALLOC] IN_POOL __attribute__((aligned(4)));   /* zeroed (the pool); the engine's DMA */
+ static uint8_t bti_le_bb[64] IN_POOL __attribute__((aligned(4)));    /* the LE block's RAM window, no links (`ble`) */
+ 
+@@ -88,6 +95,9 @@
+ enum { BTI_K_FHS = 1, BTI_K_EIR = 2, BTI_K_ID = 3, BTI_K_PSTEP = 4, BTI_K_LMP = 5, BTI_K_CONN = 6, BTI_K_ACL = 7 };
+ struct bti_rx {
+     uint8_t kind, type, idx, rxfreq;
++#ifdef APP_BT_MULTIPOINT
++    uint8_t link,generation;
++#endif
+     uint32_t clkn, stat, agc, len, rssi1;
+     uint8_t data[340];                             /* (a DH5's 339 B whole: our features say 5-slot, bt_lmp.c) */
+ };
+@@ -298,7 +308,11 @@
+ 
+ static void bti_push(uint32_t kind, uint32_t idx, uint32_t stat, uint32_t clkn, const uint8_t *src, uint32_t len)
+ {
++#ifdef APP_BT_MULTIPOINT
++    struct fm1_br_frame *f = fm1_br_frame(bti_tab, br_radio);
++#else
+     struct fm1_br_frame *f = fm1_br_frame(bti_tab, 0);
++#endif
+     struct bti_rx *r;
+     uint32_t i;
+     if (!BTI_RING_HAVE || bti_rw - bti_rr >= BTI_RING) {
+@@ -306,6 +320,9 @@
+         return;
+     }
+     r = BTI_RX_AT(bti_rw);
++#ifdef APP_BT_MULTIPOINT
++    r->link=br_radio;r->generation=br_links[br_radio].generation;
++#endif
+     r->kind = (uint8_t)kind;
+     r->idx = (uint8_t)idx;
+     r->stat = stat;
+@@ -461,6 +478,9 @@
+ void bti_bt_irq(void)                              /* IRQ 40 (BR §6.2), via isr_bti_bt (hal/fm1_bredr.h) */
+ {
+     uint32_t p = fm1_br_ipnd();
++#if defined(APP_BT_RECEIVER) && defined(APP_CPU_WORKLOAD)
++    plat_cpu_work_begin();
++#endif
+     bti_st.irq40++;
+     if (bti_st.phase == BTI_INQ_RUN) {
+         bti_count(bti_st.pd_key, bti_st.pd_n, &bti_st.pd_other, p);
+@@ -495,6 +515,9 @@
+         fm1_br_iack(4u);
+     if (p & 0x0C05u)
+         bti_st.other40++;
++#if defined(APP_BT_RECEIVER) && defined(APP_CPU_WORKLOAD)
++    plat_cpu_work_end();
++#endif
+ }
+ 
+ void bti_slot_irq(void)                            /* IRQ 41 (BR §6.3): timer 0, every 1,600 slots during 1a */
+@@ -719,11 +742,18 @@
+ #endif
+ #include "bt_inq_con.c"                            /* the options, the printing, the console commands */
+ 
++#ifdef APP_BT_RECEIVER
++#define BTR_RX_DROPPED() (bti_st.dropped)
++#define BTR_RX_QUEUED() (bti_rw-bti_rr)
++#include "bt/bt_receiver_link.c"
++#else
+ #include "bt_page.c"                               /* stage 2: btpage (the page, the link, the minimal LMP) */
+ #if FELUCCA_BT_AUDIO
+ #include "bt_audio.c"                              /* the screen's side: scan, pick, reconnect (SYSTEM > Bluetooth AUDIO) */
+ #endif
+ 
++#endif /* APP_BT_RECEIVER */
++
+ static void bti_poll(void)                         /* the main loop */
+ {
+ #if FELUCCA_CDC && FELUCCA_BT_DIAG
+@@ -737,10 +767,16 @@
+     }
+     while (BTI_RING_HAVE && bti_rr != bti_rw) {
+         RING_PUBLISH();
++#ifdef APP_BT_RECEIVER
++        if(!br_rx_ready(BTI_RX_AT(bti_rr)))break;
++#endif
+         bti_print_rx(BTI_RX_AT(bti_rr));
+         RING_PUBLISH();
+         bti_rr++;
+     }
++#ifdef APP_BT_MULTIPOINT
++    br_current=0;
++#endif
+     if (bti.mode >= BTI_M_PAGE)
+         bp_poll();
+     if (bti_st.phase == BTI_INQ_RUN && fm1_ms - bti.sec_ms >= 1000u) {   /* once a second */
+diff -ru a/bt/br/bt_ltx.c b/bt/br/bt_ltx.c
+--- a/bt/br/bt_ltx.c	2027-01-01 15:41:09.216096600 -0500
++++ b/bt/br/bt_ltx.c	2027-01-01 15:41:09.457649800 -0500
+@@ -1,7 +1,7 @@
+ /* SPDX-License-Identifier: GPL-3.0-only OR MPL-2.0 */
+ /* The audio link's TX side (docs/bt/BT-CLASSIC.md §5.5, §7): the LMP / L2CAP signalling into the engine's two TX
+  * buffers ahead of the stream's packets, and the AFH switch at its instant. Included by bt_page.c; portable C,
+- * host-tested (tests/bt/bt_ltx_test.c, the CPU-load stress model). Ported from the same fix in a firmware's own copy
++ * host-tested (tests/bt/bt_ltx_test.c, the CPU-load stress model). Ported from Optimist's firmware/src/bt/bt_ltx.c
+  * (0acadbc2), the stream's queue left where it is (bt_page.c bp_mq, lent by the app with FM1B_BTA_MEM).
+  *
+  *   blt_put(pdu, n, llid)   the main loop queues an LMP PDU (LLID 3) or an L2CAP fragment (2 start, 1 continuation)
+@@ -13,7 +13,7 @@
+  *   blt_afh_stage(..)       the main loop: the next hop set (table, map words, on / off), its LMP_set_AFH queued
+  *   blt_afh_alarm(now, ..)  the 18-slot alarm: at the instant the hop set goes to the engine -> slots to the next alarm
+  *
+- * Why (2026-11-01, on an FM-1, CPU0 at 100 %: Bluetooth audio dropped the connection a few times):
++ * Why (Optimist, 2026-11-01, the user: "with high cpu, bt audio was dropping connection a few times"; CPU0 at 100 %):
+  * the main loop put one signalling PDU a pass into a TX buffer, and LMP_set_AFH's instant (320 slots, 200 ms) was
+  * fixed when the PDU was queued. The AFH assessment runs every 30 s. With the app's render holding CPU0, the main
+  * loop's passes come hundreds of ms apart: the PDU left after its instant, our side switched alone (the alarm is IRQ
+@@ -44,23 +44,34 @@
+ #define BLT_CLK 0x07FFFFFFu                        /* 27 bits of slots (FM1_BR_CLK_MASK) */
+ #define BLT_AFH_OP ((uint8_t)(BTL_SET_AFH << 1))   /* LMP_set_AFH's first byte (the master's, TID 0) */
+ 
++#ifndef BLT_CONTEXTS
++#define BLT_CONTEXTS 1u
++#define BLT_CONTEXT 0u
++#endif
+ static struct {
+     uint8_t q[BLT_Q][BTL_MAX], ql[BLT_Q], qllid[BLT_Q];
+     volatile uint32_t w, pub, r;                   /* queued (main loop), may go (main loop), handed over (IRQ 40) */
++#ifndef APP_BT_RECEIVER
++    /* The receiver never originates LMP_set_AFH. Do not reserve a Source's
++     * pending AFH table/map in each receiver session. */
+     uint8_t afh_tab[80];                           /* the next hop set: frq_table[1]'s content, the map words, on / off */
+     uint32_t afh_words[3];
+     uint8_t afh_on;
+     volatile uint8_t afh_state;                    /* BLT_AFH_*: none, queued (no instant yet), due at afh_at */
+     volatile uint32_t afh_at;                      /* the instant, CLKN slots (even: a master-to-slave slot) */
+     uint32_t afh_switches;                         /* switches made this link (the diagnostics' line) */
+-} blt;
++#endif
++} blt_contexts[BLT_CONTEXTS];
++#define blt (blt_contexts[BLT_CONTEXT])
+ enum { BLT_AFH_NONE, BLT_AFH_QUEUED, BLT_AFH_DUE };
+ 
+ static void blt_reset(void)                        /* a new link: nothing queued, no switch due (IRQ 40 held or off) */
+ {
+     blt.w = blt.pub = blt.r = 0;
++#ifndef APP_BT_RECEIVER
+     blt.afh_state = BLT_AFH_NONE;
+     blt.afh_switches = 0;
++#endif
+ }
+ static int blt_put(const uint8_t *pdu, uint32_t len, uint32_t llid)   /* the main loop -> 1 queued */
+ {
+@@ -71,8 +82,10 @@
+         blt.q[k][i] = pdu[i];
+     blt.ql[k] = (uint8_t)len;
+     blt.qllid[k] = (uint8_t)llid;
++#ifndef APP_BT_RECEIVER
+     if (llid == 3u && pdu[0] == BLT_AFH_OP && len >= 5u)
+         blt.afh_state = BLT_AFH_QUEUED;            /* (its instant set at the hand-over) */
++#endif
+     __asm__ volatile("" ::: "memory");             /* (the slot before the index: RING_PUBLISH) */
+     blt.w++;
+     return 1;
+@@ -88,6 +101,7 @@
+ {
+     uint32_t k = blt.r % BLT_Q, n = blt.ql[k], j;
+     uint8_t *dst = tab + (i ? BLT_OFF_TX1 : BLT_OFF_TX0);
++#ifndef APP_BT_RECEIVER
+     if (blt.qllid[k] == 3u && blt.q[k][0] == BLT_AFH_OP && n >= 5u) {
+         uint32_t at = (BLT_CLKN() + BLT_AFH_AHEAD) & BLT_CLK & ~1u;
+         for (j = 0; j < 4u; j++)
+@@ -95,6 +109,7 @@
+         blt.afh_at = at;
+         blt.afh_state = BLT_AFH_DUE;
+     }
++#endif
+     for (j = 0; j < n; j++)
+         dst[j] = blt.q[k][j];
+     f->txptr[i] = (uint16_t)(i ? BLT_OFF_TX1 : BLT_OFF_TX0);
+@@ -129,6 +144,7 @@
+ }
+ 
+ /* the next hop set (the main loop, bt_page.c bp_afh_send): kept here until its instant; its PDU queued by the caller */
++#ifndef APP_BT_RECEIVER
+ static void blt_afh_stage(const uint8_t table[80], const uint32_t words[3], uint32_t on)
+ {
+     uint32_t i;
+@@ -160,3 +176,4 @@
+     }
+     return left < 18u ? left : 18u;
+ }
++#endif
+diff -ru a/bt/br/bt_sdps.c b/bt/br/bt_sdps.c
+--- a/bt/br/bt_sdps.c	2027-01-01 15:41:09.157101400 -0500
++++ b/bt/br/bt_sdps.c	2027-01-01 15:41:09.968604500 -0500
+@@ -10,7 +10,7 @@
+  * continuation (every answer fits BSD_OUT). Uses bt_l2cap.c's data-element reader (bl_de, bl_uint): included after
+  * it. Host-tested in tests/bt_sdps_test.c. Written from the specification, no vendor code. */
+ 
+-#define BSD_OUT 256u                               /* the largest answer (all three records, every attribute) */
++#define BSD_OUT 256u
+ #define BSD_HANDLE0 (1u << 16)                     /* our records' handles, from 1 << 16 (0 is the server's own); a
+                                                     * shift, not the hex literal: the MMIO check reads it as an address */
+ 
+@@ -19,19 +19,30 @@
+ 
+ /* the A2DP source (the A2DP spec §5.3) */
+ static const uint8_t BSD_S0000[] = {0x0A, 0x00, 0x01, 0x00, 0x00};
+-static const uint8_t BSD_S0001[] = {0x35, 0x03, 0x19, 0x11, 0x0A};
++#ifdef APP_BT_RECEIVER
++#define BSD_AUDIO_UUID 0x110B
++#define BSD_AUDIO_LOW 0x0B
++#else
++#define BSD_AUDIO_UUID 0x110A
++#define BSD_AUDIO_LOW 0x0A
++#endif
++static const uint8_t BSD_S0001[] = {0x35, 0x03, 0x19, 0x11, BSD_AUDIO_LOW};
+ static const uint8_t BSD_S0004[] = {0x35, 0x10, 0x35, 0x06, 0x19, 0x01, 0x00, 0x09, 0x00, 0x19,
+                                     0x35, 0x06, 0x19, 0x00, 0x19, 0x09, 0x01, 0x03};
+ static const uint8_t BSD_S0005[] = {0x35, 0x03, 0x19, 0x10, 0x02};
+ static const uint8_t BSD_S0009[] = {0x35, 0x08, 0x35, 0x06, 0x19, 0x11, 0x0D, 0x09, 0x01, 0x03};
+-static const uint8_t BSD_S0100[] = {0x25, 0x08, 'O', 'P', 'T', 'I', 'M', 'I', 'S', 'T'};
++#ifdef APP_BT_RECEIVER
++static const uint8_t BSD_S0100[] = {0x25, 0x07, 'T','E','N','D','R','I','L'};
++#else
++static const uint8_t BSD_S0100[] = {0x25, 0x08, 'O','P','T','I','M','I','S','T'};
++#endif
+ static const uint8_t BSD_S0311[] = {0x09, 0x00, 0x01};
+ static const struct bsd_attr BSD_SRC[] = {
+     {0x0000, sizeof BSD_S0000, BSD_S0000}, {0x0001, sizeof BSD_S0001, BSD_S0001}, {0x0004, sizeof BSD_S0004, BSD_S0004},
+     {0x0005, sizeof BSD_S0005, BSD_S0005}, {0x0009, sizeof BSD_S0009, BSD_S0009}, {0x0100, sizeof BSD_S0100, BSD_S0100},
+     {0x0311, sizeof BSD_S0311, BSD_S0311},
+ };
+-static const uint16_t BSD_SRC_U[] = {0x110A, 0x0100, 0x0019, 0x1002, 0x110D};
++static const uint16_t BSD_SRC_U[] = {BSD_AUDIO_UUID, 0x0100, 0x0019, 0x1002, 0x110D};
+ 
+ /* the AVRCP target (the AVRCP spec §8: the AirPods ask its profile version, BlueZ says 1.6) */
+ static const uint8_t BSD_T0000[] = {0x0A, 0x00, 0x01, 0x00, 0x01};
+@@ -48,7 +59,11 @@
+ static const uint16_t BSD_TG_U[] = {0x110C, 0x0100, 0x0017, 0x1002, 0x110E};
+ 
+ /* the Device ID (the DI spec 1.3 §5) */
++#ifdef APP_BT_RECEIVER
++static const uint8_t BSD_D0000[] = {0x0A, 0x00, 0x01, 0x00, 0x01};
++#else
+ static const uint8_t BSD_D0000[] = {0x0A, 0x00, 0x01, 0x00, 0x02};
++#endif
+ static const uint8_t BSD_D0001[] = {0x35, 0x03, 0x19, 0x12, 0x00};
+ static const uint8_t BSD_D0005[] = {0x35, 0x03, 0x19, 0x10, 0x02};
+ static const uint8_t BSD_D0200[] = {0x09, 0x01, 0x03};                  /* SpecificationID 1.3 */
+@@ -63,12 +78,30 @@
+     {0x0203, sizeof BSD_D0203, BSD_D0203}, {0x0204, sizeof BSD_D0204, BSD_D0204}, {0x0205, sizeof BSD_D0205, BSD_D0205},
+ };
+ static const uint16_t BSD_DID_U[] = {0x1200, 0x1002};
++#ifdef APP_BT_MULTIPOINT
++/* Basic AVRCP Controller (category 1): PAUSE via AV/C PASS THROUGH. No
++ * absolute-volume Target or browsing service is advertised. */
++static const uint8_t BSD_C0000[]={0x0a,0,1,0,2};
++static const uint8_t BSD_C0001[]={0x35,6,0x19,0x11,0x0e,0x19,0x11,0x0f};
++static const uint8_t BSD_C0009[]={0x35,8,0x35,6,0x19,0x11,0x0e,0x09,1,0};
++static const struct bsd_attr BSD_CT[]={
++    {0,sizeof BSD_C0000,BSD_C0000},{1,sizeof BSD_C0001,BSD_C0001},
++    {4,sizeof BSD_T0004,BSD_T0004},{5,sizeof BSD_T0005,BSD_T0005},
++    {9,sizeof BSD_C0009,BSD_C0009},{0x0311,sizeof BSD_T0311,BSD_T0311}
++};
++static const uint16_t BSD_CT_U[]={0x110e,0x110f,0x0100,0x0017,0x1002};
++#endif
+ 
+ #define BSD_N(x) (uint8_t)(sizeof x / sizeof x[0])
+ static const struct bsd_rec BSD_REC[] = {      /* (index i: handle BSD_HANDLE0 + i, as attribute 0x0000 says) */
+     {BSD_SRC, BSD_N(BSD_SRC), BSD_N(BSD_SRC_U), BSD_SRC_U},
++#ifndef APP_BT_RECEIVER
+     {BSD_TG, BSD_N(BSD_TG), BSD_N(BSD_TG_U), BSD_TG_U},
++#endif
+     {BSD_DID, BSD_N(BSD_DID), BSD_N(BSD_DID_U), BSD_DID_U},
++#ifdef APP_BT_MULTIPOINT
++    {BSD_CT, BSD_N(BSD_CT), BSD_N(BSD_CT_U), BSD_CT_U},
++#endif
+ };
+ #define BSD_NREC BSD_N(BSD_REC)
+ 
+diff -ru a/bt/br/bt_ssp.c b/bt/br/bt_ssp.c
+--- a/bt/br/bt_ssp.c	2027-01-01 15:41:09.275990900 -0500
++++ b/bt/br/bt_ssp.c	2027-01-01 15:41:09.524965100 -0500
+@@ -29,6 +29,9 @@
+                                                          * on the link after it, 2026-10-20; bt_acl.c ba.fresh) */
+ struct btp {
+     uint8_t st, tid, pk_rx, pk_tx, reason;
++    uint8_t peripheral; /* incoming ACL: peer is the Central; it negotiates size and starts encryption */
++    uint8_t enc_pending; /* our Peripheral mode request may still receive a collision reply */
++    uint8_t auth_pending; /* Peripheral bond challenge: 1 outstanding, 2 yielded to Central */
+     uint8_t init;                                       /* 1: we started it (btp_start): A is us, B the device */
+     uint8_t bonded;                                     /* 1: the link key is a bond's, kept from an earlier pairing */
+     uint8_t dev_authed;                                 /* 1: the device authenticated us (its au_rand answered) */
+@@ -222,6 +225,18 @@
+     btp_put(p, BTL_ENCRYPTION_MODE_REQ, &on, 1);
+     p->st = BTP_MODEREQ;
+ }
++/* Part C 4.2.5.1 permits either LM to request encryption. For an incoming
++ * connection start our own transaction (TID 1), then leave key-size/EN_RAND
++ * negotiation to the Central. The receiver calls this once after authentication. */
++static void btp_peripheral_encrypt(struct btp *p)
++{
++    uint8_t on = 1;
++    if (!p->peripheral || p->st != BTP_AUTHED || (!p->dev_authed && !p->bonded)) return;
++    p->tid = 1;
++    p->enc_pending = 1;
++    btp_put(p, BTL_ENCRYPTION_MODE_REQ, &on, 1);
++    p->st = BTP_MODEREQ;
++}
+ static void btp_keysize(struct btp *p)                  /* encryption on: our key size, 16 octets (the device may offer less) */
+ {
+     p->ksz = 16;
+@@ -261,7 +276,8 @@
+ }
+ static void btp_auth(struct btp *p)
+ {
+-    p->tid = 0;
++    p->tid = p->peripheral ? 1 : 0;
++    p->auth_pending = p->peripheral ? 1 : 0;
+     (void)p->rng(p->au, 16);
+     btp_put(p, BTL_AU_RAND, p->au, 16);
+     p->st = BTP_AUTHING;
+@@ -280,13 +296,19 @@
+ }
+ static int btp_in(struct btp *p, const uint8_t *pdu, uint32_t len)
+ {
+-    uint32_t tid = 0, op = btl_opcode(pdu, len, &tid), i;
++    uint32_t tid = 0, op, i;
++    if (!len) return 0;
++    op = btl_opcode(pdu, len, &tid);
++    if (!op) return 0;
+     const uint8_t *par = pdu + (op >> 8 == BTL_ESCAPE ? 2 : 1);
+     uint32_t n = len - (uint32_t)(par - pdu);
+     switch (op) {
+     case BTL_ESCAPE << 8 | BTL_X_IO_CAPABILITY_REQ:     /* the device starts pairing: our IO capability back */
+         if (n < 3u)
+             return 1;
++        /* An incoming fresh pairing replaces the session's saved-key mode,
++         * even if the phone forgot a bond that we still have in flash. */
++        if (p->peripheral) p->bonded = p->dev_authed = p->enc_pending = p->auth_pending = 0;
+         p->tid = (uint8_t)tid;
+         p->iocap_a[0] = par[0], p->iocap_a[1] = par[1], p->iocap_a[2] = par[2];
+         p->iocap_b[0] = BTP_IOCAP_NOIO, p->iocap_b[1] = 0, p->iocap_b[2] = BTP_AUTH_GENERAL_BONDING;
+@@ -317,8 +339,9 @@
+         btp_rev(p->cb, par, 16);
+         btp_i_number(p);
+         return 1;
+-    case BTL_SRES:                                      /* (the initiator) its answer to our au_rand */
+-        if (!p->init || p->st != BTP_AUTHING || n < 4u)
++    case BTL_SRES:                                      /* its answer to our au_rand (including fresh Peripheral SSP) */
++        if ((!p->init && !p->peripheral) || p->st != BTP_AUTHING || n < 4u ||
++            (p->peripheral && tid != p->tid))
+             return 0;
+         {
+             uint8_t sres[4];
+@@ -330,7 +353,8 @@
+             }
+         }
+         p->st = BTP_AUTHED;
+-        if (p->dev_authed)                              /* the encryption only once it has authenticated us too (Part C
++        p->auth_pending = 0;
++        if (p->dev_authed && !p->peripheral)             /* the encryption only once it has authenticated us too (Part C
+                                                          * 4.2.5.1: not before the authentication is done; asked while
+                                                          * its au_rand was on its way, the AirPods never kept the bond
+                                                          * and left every channel "authentication pending", 2026-10-21;
+@@ -411,6 +435,23 @@
+     case BTL_AU_RAND:                                   /* the device authenticates us: SRES = E1(LK, AU_RAND, our address) */
+         if (p->st < BTP_PAIRED || p->st == BTP_FAILED || n < 16u)
+             return 0;
++        if (p->peripheral && p->st >= BTP_MODEREQ && p->st <= BTP_STARTING) {
++            /* Part C 4.2.5.1: no new authentication during encryption setup.
++             * Keep the agreed ACO and transaction ID for the pending key. */
++            uint8_t saved = p->tid, reject[2] = {BTL_AU_RAND, 0x24};
++            p->tid = (uint8_t)tid;
++            btp_put(p, BTL_NOT_ACCEPTED, reject, 2);
++            p->tid = saved;
++            return 1;
++        }
++        if (p->peripheral && p->bonded && p->auth_pending && tid == 0u) {
++            /* Part C 2.5.1: the Central's crossed authentication wins. Its
++             * challenge supplies the ACO; never overwrite it with a late
++             * SRES for our abandoned TID 1 challenge. The collision rejection
++             * may arrive before or after this challenge. */
++            p->auth_pending = 2;
++            p->st = BTP_PAIRED;
++        }
+         {
+             uint8_t sres[4];
+             bts_e1(p->lk, par, p->own_addr, sres, p->aco);
+@@ -418,18 +459,33 @@
+             btp_put(p, BTL_SRES, sres, 4);
+         }
+         p->dev_authed = 1;
+-        if (p->st == BTP_PAIRED)
+-            p->st = BTP_AUTHED;
++        if (p->st == BTP_PAIRED) {
++            if (p->peripheral && !p->bonded && !p->init) {
++                /* Core Vol 2 Part C 4.2.7.4: fresh SSP ends with mutual
++                 * authentication. Reply first (4.2.1.1), then challenge the
++                 * Central within the same pairing transaction. Do not set
++                 * init: SSP responder and radio role have not changed. The
++                 * SRES handler retains this second authentication's ACO and
++                 * is ready for encryption. Saved-bond reconnects
++                 * can still use a single authentication. */
++                (void)p->rng(p->au, 16);
++                btp_put(p, BTL_AU_RAND, p->au, 16);
++                p->st = BTP_AUTHING;
++            } else p->st = BTP_AUTHED;
++        }
+         else if (p->init && p->st == BTP_AUTHED)
+             btp_i_encrypt(p);                           /* (ours was done first: now the encryption) */
+         return 1;
+     case BTL_ENCRYPTION_MODE_REQ:                       /* the device asks for encryption: yes, and we start it (the master's) */
+-        if (p->st < BTP_AUTHED || p->st == BTP_FAILED)
++        if (p->st < BTP_AUTHED || p->st >= BTP_ENCRYPTED || n != 1u || par[0] != 1u)
+             return 0;
++        if (p->peripheral && (tid != 0u || p->st > BTP_MODEREQ)) return 0;
++        /* If requests crossed, the Central's transaction wins (Part C 2.5.1).
++         * Retain enc_pending to recognize its late rejection of our TID 1. */
+         p->tid = (uint8_t)tid;
+         btp_accept(p, op);
+-        if (n && par[0])                                /* (on: the key size, 16 octets, then EN_RAND once it is taken) */
+-            btp_keysize(p);
++        if (p->peripheral) { p->st = BTP_KEYSIZE; p->ksz = 16; }
++        else btp_keysize(p);
+         return 1;
+     case BTL_ACCEPTED:                                  /* the device took what we sent: our next step */
+         if (n < 1u)
+@@ -443,13 +499,18 @@
+                 btp_keys(p);                            /* (both keys exchanged: commitment) */
+             return 1;
+         }
+-        if (par[0] == BTL_ENCRYPTION_MODE_REQ && p->st == BTP_MODEREQ) {   /* (the initiator: on, the key size next) */
++        if (p->peripheral && par[0] == BTL_ENCRYPTION_MODE_REQ && tid == 1u && p->enc_pending) {
++            p->enc_pending = 0;
++            if (p->st == BTP_MODEREQ) {p->st = BTP_KEYSIZE; p->ksz = 16;}
++            return 1;
++        }
++        if (par[0] == BTL_ENCRYPTION_MODE_REQ && p->st == BTP_MODEREQ && tid == p->tid && !p->peripheral) {
+             btp_keysize(p);
+             return 1;
+         }
+         if (par[0] == BTL_SIMPLE_PAIRING_NUMBER || par[0] == BTL_DHKEY_CHECK || par[0] == BTL_SIMPLE_PAIRING_CONFIRM)
+             return 1;                                   /* (its acknowledgements of ours: nothing more to send) */
+-        if (par[0] == BTL_ENCRYPTION_KEY_SIZE_REQ && p->st == BTP_KEYSIZE) {
++        if (par[0] == BTL_ENCRYPTION_KEY_SIZE_REQ && p->st == BTP_KEYSIZE && !p->peripheral && tid == p->tid) {
+             btp_en_start(p);
+             return 1;
+         }
+@@ -460,7 +521,7 @@
+         return 0;
+     case BTL_ENCRYPTION_KEY_SIZE_REQ:                   /* the device's smaller key size for ours: taken from 7 octets
+                                                          * (Part C 4.2.5.2: the master accepts it or refuses) */
+-        if (p->st != BTP_KEYSIZE || n < 1u)
++        if (p->st != BTP_KEYSIZE || n < 1u || (p->peripheral && tid != p->tid))
+             return 0;
+         p->tid = (uint8_t)tid;
+         if (par[0] < 7u || par[0] > p->ksz) {
+@@ -469,9 +530,31 @@
+         }
+         p->ksz = par[0];
+         btp_accept(p, op);
+-        btp_en_start(p);
++        if (!p->peripheral) btp_en_start(p);
++        return 1;
++    case BTL_START_ENCRYPTION_REQ:
++        if (!p->peripheral || p->st != BTP_KEYSIZE || n != 16u || tid != p->tid) return 0;
++        { uint8_t kc[16];
++          bts_e3(p->lk, par, p->aco, kc);
++          bts_kc_reduce(kc, p->ksz, p->kc);
++          btp_accept(p, op);
++          p->st = BTP_ENCRYPTED;
++          p->auth_pending = 0;
++        }
+         return 1;
+     case BTL_NOT_ACCEPTED:
++        if (p->peripheral && p->bonded && p->auth_pending && tid == 1u && n == 2u &&
++            par[0] == BTL_AU_RAND && par[1] == 0x23u) {
++            if (p->auth_pending == 1) {p->st = BTP_PAIRED; p->tid = 0;}
++            p->auth_pending = 2;
++            return 1;
++        }
++        if (p->peripheral && p->enc_pending && tid == 1u && n == 2u &&
++            par[0] == BTL_ENCRYPTION_MODE_REQ && par[1] == 0x23u) {
++            p->enc_pending = 0;
++            if (p->st == BTP_MODEREQ) {p->st = BTP_AUTHED; p->tid = 0;}
++            return 1;                                  /* Central wins a crossed encryption request */
++        }
+         if (p->st == BTP_IDLE || p->st == BTP_ENCRYPTED)
+             return 0;
+         p->st = BTP_FAILED;
+diff -ru a/device/bt_own_audio.c b/device/bt_own_audio.c
+--- a/device/bt_own_audio.c	2027-01-01 15:41:09.330783600 -0500
++++ b/device/bt_own_audio.c	2027-01-01 15:41:09.969795200 -0500
+@@ -86,6 +86,9 @@
+ static void con_dec(uint32_t v) { (void)v; }
+ #endif
+ #define SY_TPS_Q8 (24000000u * 256u / 44100u)    /* TIMER4 ticks a sample, Q8 (bt_acl.c's latency figure) */
++#ifdef APP_BT_RECEIVER
++#include "bt/bt_receiver_device.c"                /* (the app's: Bluetooth audio in, not out) */
++#else
+ #include "bt_audio.h"
+ static int own_bt_trims(struct ble_rf_trims *t);
+ #define BTI_RADIO_TRIMS own_bt_trims              /* (bt_inq.c bti_radio_up: our constants, the 187 measured) */
+@@ -370,3 +373,4 @@
+     ota_wire_send(end, sizeof end);
+     return 1;
+ }
++#endif /* APP_BT_RECEIVER */
