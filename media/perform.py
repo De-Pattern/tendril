@@ -24,7 +24,7 @@ def move(n, pts):                                  # a controller through (time,
         for f in range(F(a), F(b) + 1):
             v = x + (y - x) * ease((f - F(a)) / max(1, F(b) - F(a)))
             curves.setdefault(n, {})[f] = v
-            if round(v) != last: last = round(v); cc(f / FPS, n, v)
+            if round(v) != last: last = round(v); n == 7 or cc(f / FPS, n, v)   # 7: how loud the film is, turned afterwards (media/film.py)
 L, R = 16, 17
 # 0-9 the cord alone
 move(7, [(0, 0), (2.5, 92)]); move(L, [(0, 32), (3.4, 32), (4.3, 6), (5.4, 52), (6.6, 30)]); move(R, [(0, 96), (3.4, 96), (4.3, 122), (5.4, 74), (6.8, 96)])
