@@ -8,6 +8,7 @@
   "editor": "https://de-pattern.github.io/tendril/patch/",
   "cheat": "https://de-pattern.github.io/tendril/manual/",
   "image": "docs/img/screen.png",
+  "verify": "hub-de7e8b17",
   "color": "#9E90B6",
   "video": "https://de-pattern.github.io/tendril/film.mp4"
 }
