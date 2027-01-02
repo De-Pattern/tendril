@@ -10,7 +10,7 @@ played with no clicks, dropouts or crashes; saved patches stayed after switching
 been measured, and sound from one FM-1 to another has not been tried.
 
 - **Sound in** over USB from a computer, over Bluetooth from a phone, from a powered USB sound card, **from another FM-1** over a
-  USB-C to USB-C data cable (any firmware that sends stereo USB audio; not yet tried on two FM-1s), or from six seeds
+  USB-C to USB-C data cable (not yet tried on two FM-1s), or from six seeds
   made in code
 - **Two hands**: LEFT and RIGHT knead time and spectrum, TAPE lets them bend speed and pitch, GIVE decides whether it springs back
 - **Four loops** that change one another's timing, loudness and place, grain by grain
