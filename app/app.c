@@ -13,14 +13,17 @@ static int16_t body[TD_BODY_N] __attribute__((section(".pool")));
 static int16_t verb[TD_VERB_N] __attribute__((section(".pool")));
 
 /* ------------------------------------------------------------------ state --- */
-enum { G_LIGHT, G_LAMPS, G_CHAN, G_CCOUT, G_BLE, G_HOST, G_OCT, G_INLEVEL, G_KEYLT, G_TINT, G_N };
+enum { G_LIGHT, G_LAMPS, G_CHAN, G_CCOUT, G_BLE, G_HOST, G_OCT, G_INLEVEL, G_KEYLT, G_TINT, G_ROOT, G_SCALE, G_N };
+#define G_ROOM 32                                /* places kept for settings: later ones do not lose the kept */
 static const param_t GLOB[G_N] = {
     {"SCREEN", 0, 1, 0, F_LIST, 0, "DARK\0LIGHT\0"}, {"LIGHTS", 0, 4, 2, F_LIST, 0, "OFF\0LOW\0MID\0HIGH\0FULL\0"},
     {"CHANNEL", 0, 16, 0, F_LIST, 0, "ALL\0" "1\0" "2\0" "3\0" "4\0" "5\0" "6\0" "7\0" "8\0" "9\0" "10\0" "11\0" "12\0" "13\0" "14\0" "15\0" "16\0"},
     {"KNOB OUT", 0, 1, 1, F_LIST, 0, "OFF\0ON\0"}, {"BT", 0, 2, 1, F_LIST, 0, "OFF\0MIDI\0AUDIO\0"}, {"USB", 0, 1, 0, F_LIST, 0, "DEVICE\0HOST\0"},
     {"OCTAVE", -2, 2, 0, F_INT, 0, 0}, {"USB IN", 0, 1, 1, F_LIST, 0, "OFF\0ON\0"}, {"KEYS", 0, 1, 1, F_LIST, 0, "DARK\0LIT\0"}, {"COLOUR", 0, 1, 0, F_LIST, 0, "SLATE\0WINE\0"},
+    {"ROOT", 0, 12, 0, F_LIST, 0, "PLAYED\0C\0C#\0D\0D#\0E\0F\0F#\0G\0G#\0A\0A#\0B\0"},
+    {"SCALE", 0, 9, 4, F_LIST, 0, "ALL 12\0MAJOR\0MINOR\0DORIAN\0PENTA\0MINOR 5\0PHRYG\0WHOLE\0FIFTHS\0OCTAVES\0"},
 };
-static struct { uint32_t magic; int16_t g[G_N], patch; } gs;
+static struct { uint32_t magic; int16_t g[G_ROOM], patch, kept; } gs;      /* kept: how many of g were saved */
 static int16_t P[P_N], eff[P_N];
 static char pname[13];
 typedef struct {
@@ -85,6 +88,7 @@ static const factory_t FACTORY[] = {
     {"PLAIN SAW", 1, {P_SEED, 9, P_GATE, 1, P_ATK, 12, P_REL, 62, P_SCAT, 6, P_DETUNE, 14, P_SIZE, 78, P_DENS, 84, P_SPREAD, 70, P_RMIX, 34, END}},
     {"LIVE CLAY", 0, {P_DECAY, 70, P_RMIX, 30, P_DRY, 64, P_SIZE, 70, END}},
     {"OPEN HAND", 0, {P_INGAIN, 0, P_DRY, 90, P_RMIX, 20, END}},
+    {"TAUT SKIN", 1, {P_SEED, 4, P_WMIX, 124, P_WPING, 127, P_WDEPTH, 40, P_WDAMP, 34, P_WDECAY, 74, P_WRIP, 30, P_SIZE, 30, P_SCAT, 50, P_DENS, 46, P_RMIX, 44, END}},
 };
 #define NFACTORY ((int)(sizeof FACTORY / sizeof FACTORY[0]))
 
@@ -191,15 +195,19 @@ void app_init(void)
     int i, ok;
     td_init(body, TD_BODY_N, verb);
     seq_init();
-    ok = plat_store_load(OBJ_SETTINGS, &gs, sizeof gs) == (int)sizeof gs && gs.magic == REC_MAGIC;
-    if (!ok) { gs.magic = REC_MAGIC; gs.patch = 0; for (i = 0; i < G_N; i++) gs.g[i] = GLOB[i].def; }
+    i = plat_store_load(OBJ_SETTINGS, &gs, sizeof gs);
+    ok = gs.magic == REC_MAGIC ? i : 0;
+    if (ok == 28) { gs.patch = gs.g[10]; gs.kept = 10; }                     /* 0.2: ten settings, then the patch */
+    else if (ok != (int)sizeof gs) { gs.magic = REC_MAGIC; gs.patch = gs.kept = 0; }
+    for (i = clamp(gs.kept, 0, G_N); i < G_N; i++) gs.g[i] = GLOB[i].def;
+    gs.kept = G_N;
     for (i = 0; i < G_N; i++) gs.g[i] = (int16_t)clamp(gs.g[i], GLOB[i].lo, GLOB[i].hi);
     gs.g[G_HOST] = 0;                             /* never kept: every start can be updated over USB */
     gs.patch = (int16_t)clamp(gs.patch, 0, NPATCH - 1);
     factory_load(gs.patch < NFACTORY ? gs.patch : 0);
     if (plat_store_load(OBJ_LIVE, &pbuf, sizeof pbuf) == (int)sizeof pbuf) patch_unpack(&pbuf);
     for (i = 0; i < P_N; i++) eff[i] = P[i];
-    td_params(eff);
+    td_key(gs.g[G_ROOT], gs.g[G_SCALE]); td_params(eff);
     if (P[P_SEED]) td_seed_begin(P[P_SEED]);
     plat_usb_audio_route(1);
 }
@@ -264,7 +272,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     mo_apply(eff);
     for (i = 0; i < 2; i++) eff[P_HANDL + i] = (int16_t)clamp(eff[P_HANDL + i] + (int)(Q_.hand[i] + hand_ofs[i]), 0, 127);
     seq_block(eff, (float)n / TD_RATE);
-    td_params(eff);
+    td_key(gs.g[G_ROOT], gs.g[G_SCALE]); td_params(eff);
     if (load_shed) { load_shed = 0; calm = 0; grain_cap = grain_cap > 8 ? grain_cap - 2 : 6; td_limit(grain_cap); }
     else if (++calm > 340u && grain_cap < TD_GRAINS) { calm = 0; td_limit(++grain_cap); }
     for (i = 0; i < 2 * n; i++) in[i] = u ? (float)u[i] * (1.0f / 8388608.0f) : 0.0f;
@@ -295,12 +303,12 @@ static const page_t PAGE[PG_N] = {
     {"LOOPS", B_EDIT, 2, {{LOOPP(0), LOOPP(1), LOOPP(2), LOOPP(3)}, {LOOPP(4), LOOPP(5), NO, NO}}},
     {"TWINE", B_LFO, 1, {{P_TWPHASE, P_TWGAIN, P_TWPOS, P_TWPAT}}},
     {"PATH", B_ARP, 2, {{P_X, P_Y, P_PATHAMT, P_FRICT}, {P_PATHRATE, NO, NO, NO}}},
-    {"WATER", B_FX, 2, {{P_WMIX, P_WDEPTH, P_WRIP, P_WSHIFT}, {P_WBEND, P_WSIZE, P_WSPREAD, NO}}},
+    {"WATER", B_FX, 3, {{P_WMIX, P_WDEPTH, P_WRIP, P_WSHIFT}, {P_WPING, P_WDAMP, P_WDECAY, P_WSCALE}, {P_WBEND, P_WSIZE, P_WSPREAD, NO}}},
     {"VOCKEYS", B_FX, 1, {{P_VMIX, P_VDECAY, P_VFORM, P_VCARR}}},
     {"SPECTRA", B_FX, 2, {{P_SMIX, P_SFOCUS, P_SSLIDE, P_SWARP}, {P_SSHIFT, P_SODD, P_STUNE, P_SNOTES}}},
     {"SPACE", B_FX, 2, {{P_RMIX, P_RSIZE, P_RDAMP, P_DRIVE}, {P_TILT, P_LEVEL, P_DRY, NO}}},
     {"SEQ", B_SEQ, 4, {{P_SQMODE, P_SQRATE, P_SQLEN, P_SQGATE}, {STEPP(0), STEPP(1), STEPP(2), STEPP(3)}, {P_SQBRANCH, P_SQSCALE, P_TEMPO, P_SQDEST}, {P_SQADD, P_SQSHAPE, P_SQXOR, P_SQAND}}},
-    {"SETTINGS", B_GLO, 3, {{GL(G_LIGHT), GL(G_LAMPS), GL(G_BLE), GL(G_HOST)}, {GL(G_KEYLT), GL(G_INLEVEL), GL(G_CHAN), GL(G_CCOUT)}, {GL(G_OCT), GL(G_TINT), NO, NO}}},
+    {"SETTINGS", B_GLO, 3, {{GL(G_LIGHT), GL(G_LAMPS), GL(G_BLE), GL(G_HOST)}, {GL(G_KEYLT), GL(G_INLEVEL), GL(G_CHAN), GL(G_CCOUT)}, {GL(G_OCT), GL(G_TINT), GL(G_ROOT), GL(G_SCALE)}}},
 };
 static const param_t STEPQ[4] = {{"NOTE", -14, 28, 0, F_INT, 0, 0}, {"BITS", 0, 255, 0, F_BITS, 0, 0}, {"CORD A", 0, 16, 0, F_INT, 0, 0}, {"CORD B", 0, 16, 0, F_INT, 0, 0}};
 static struct {

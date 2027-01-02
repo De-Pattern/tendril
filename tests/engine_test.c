@@ -49,7 +49,7 @@ int main(void) {
     for (int k = 0; k < 4; k++) { fresh(); td_freeze(1); td_seed_begin(1); while (td_seed_step()) ; p[P_RMIX] = 0; s = run(300, 0); double dry = s.rms; p[FX[k]] = 127; run(150, 0); s = run(400, 0); CHECK(!s.bad && s.rms > dry * 0.3 && s.rms < dry * 3.2, "%s full: level %.3f against %.3f dry, step %.3f", PARAM[FX[k]].name, s.rms, dry, s.jump); }
     /* SPECTRA in tune: what it sings is an overtone of the chord, or a note of the scale, and a long SLIDE still gets there */
     for (int k = 0; k < 6; k++) { static const int CH[2][3] = {{48, 64, 67}, {53, 60, 69}}; double on = 0, all = 0; fresh(); td_freeze(1); td_seed_begin(k == 3 ? 9 : 1); while (td_seed_step()) ;
-        p[P_SMIX] = 120; p[P_SFOCUS] = 90; p[P_SWARP] = k == 1 ? 40 : 0; p[P_SSLIDE] = k == 2 ? 90 : 40; p[P_STUNE] = k == 5 ? 0 : 127; p[P_SNOTES] = k == 4 ? 4 : 0; s.bad = 0;
+        p[P_SMIX] = 120; p[P_SFOCUS] = 90; p[P_SWARP] = k == 1 ? 40 : 0; p[P_SSLIDE] = k == 2 ? 90 : 40; p[P_STUNE] = k == 5 ? 0 : 127; p[P_SNOTES] = k == 4; td_key(0, 4); s.bad = 0;
         for (int q = 0; q < 2; q++) { for (int j = 0; j < 3; j++) td_note_on(CH[q][j], 100); for (int b = 0; b < 500; b++) { st_t z = run(1, 0); s.bad += z.bad; if (b < 250) continue; const td_view_t *v = td_view();
             for (int i = 0; i < TD_PARTIALS; i++) { double a = v->part_amp[i], best = 1e9, hz = v->part_hz[i]; if (a < 1e-3 || hz < 26) continue;
                 if (k == 4) { static const int PE[5] = {0, 2, 4, 7, 9}; double n = 69 + 12 * log2(hz / 440); for (int m = 0; m < 128; m++) for (int o = 0; o < 5; o++) if ((m - CH[q][0] + 120) % 12 == PE[o] && fabs(n - m) * 100 < best) best = fabs(n - m) * 100; }
@@ -57,6 +57,20 @@ int main(void) {
                 all += a; if (best < 15) on += a; } } for (int j = 0; j < 3; j++) td_note_off(CH[q][j]); }
         static const char *W[6] = {"on the chord", "WARP 40", "long SLIDE", "a saw", "PENTA", "TUNE 0"};
         if (k < 5) CHECK(!s.bad && on > 0.85 * all && all > 0, "SPECTRA %s: %.0f %% in tune", W[k], 100 * on / all); else CHECK(!s.bad && on < 0.7 * all, "SPECTRA TUNE 0: as it was (%.0f %% happens to be)", 100 * on / all); }
+    /* WATER struck: taps, not a flow; DECAY and DAMP reach it; SCALE puts its tones in the key */
+    { static float rec[1400 * 128]; float still[2], tail[3], hi[2], in_key[2]; 
+      for (int k = 0; k < 2; k++) { fresh(); td_freeze(1); td_seed_begin(1); while (td_seed_step()) ; p[P_RMIX] = 0; p[P_WMIX] = 127; p[P_WRIP] = 0; p[P_WPING] = k ? 127 : 0; p[P_WDECAY] = 30; run(300, 0); s = run(700, 0); int q = 0; for (int b = 0; b < 700; b++) q += run(1, 0).rms < 0.1 * s.rms; still[k] = q / 700.0f; CHECK(!s.bad && s.rms > 0.008 && s.jump < 0.5f, "WATER PING %d: level %.3f, step %.3f", p[P_WPING], s.rms, s.jump); }
+      CHECK(still[1] > 0.15f && still[0] < 0.05f, "PING: taps with quiet between them (%.0f %% of the time, %.0f %% in the flow)", 100 * still[1], 100 * still[0]);
+      for (int k = 0; k < 7; k++) { fresh(); td_key(1, 9); td_freeze(1); td_seed_begin(4); while (td_seed_step()) ; p[P_SIZE] = 30; p[P_DENS] = 60; p[P_RMIX] = 0; p[P_WMIX] = 127; p[P_WRIP] = 0; p[P_WPING] = 127; p[P_WSCALE] = k == 6 ? 0 : 127; p[P_WDECAY] = k < 3 ? 20 + 35 * k : 80; p[P_WDAMP] = k == 4 ? 127 : 0; run(500, 0); double lev0 = run(40, 0).rms; 
+        for (int i = 0; i < TD_LOOPS; i++) p[P_L0 + 6 * i + PL_LEVEL] = 0;
+        if (k < 3) { run(40, 0); tail[k] = (float)(run(60, 0).rms / lev0); continue; }
+        int at = 0; double e = 0, d = 0, on = 0, all = 0; for (int b = 0; b < 300; b++) { run(1, 0); for (int i = 0; i < 256; i += 2) { rec[at] = out[2 * i]; e += rec[at] * rec[at]; if (at) d += (rec[at] - rec[at - 1]) * (rec[at] - rec[at - 1]); at++; } }
+        if (k < 5) { hi[k - 3] = (float)sqrt(d / (e + 1e-12)); continue; }
+        for (double f = 50; f < 1500; f *= 1.004) { double c = 0, z = 0; for (int i = 0; i < at; i += 4) { double w = (0.5 - 0.5 * cos(6.283185307 * i / at)) * rec[i], t = 6.283185307 * f * i / 22050; c += w * cos(t); z += w * sin(t); } c = c * c + z * z; double o = log2(f / 32.7032); all += c; if (fabs(o - floor(o + 0.5)) < 0.03) on += c; }
+        in_key[k - 5] = (float)(on / (all + 1e-12)); }
+      CHECK(tail[2] > 1.5f * tail[1] && tail[1] > 1.5f * tail[0], "DECAY: what is left after a quarter second (%.3f %.3f %.3f)", tail[0], tail[1], tail[2]);
+      CHECK(hi[1] < 0.8f * hi[0], "DAMP: duller (%.3f to %.3f)", hi[0], hi[1]);
+      CHECK(in_key[0] > 0.9f && in_key[1] < 0.6f, "SCALE: %.0f %% in the key, %.0f %% without", 100 * in_key[0], 100 * in_key[1]); td_key(0, 4); }
     /* loops at each other */
     for (int k = 0; k < 5; k++) { fresh(); td_freeze(1); td_seed_begin(3); while (td_seed_step()) ; p[P_TWPAT] = k; p[P_TWGAIN] = -64; p[P_TWPHASE] = 63; p[P_TWPOS] = 40; run(300, 0); s = run(900, 0); CHECK(!s.bad && s.rms > 0.003, "twine %s alive after 7 s (rms %.3f)", param_word(&PARAM[P_TWPAT], k), s.rms); }
     /* keys only, release to silence */
@@ -71,6 +85,6 @@ int main(void) {
     }
     CHECK(!bad, "fuzz: 232 s of random playing, every sample finite and in range (peak %.3f)", worst);
     /* cost, everything on */
-    fresh(); td_seed_begin(1); while (td_seed_step()) ; p[P_DENS] = 127; p[P_SIZE] = 100; p[P_WMIX] = p[P_VMIX] = p[P_SMIX] = p[P_RMIX] = 90; for (int i = 0; i < 6; i++) td_note_on(50 + i * 3, 100); run(200, 0.5f);
+    fresh(); td_seed_begin(1); while (td_seed_step()) ; p[P_DENS] = 127; p[P_SIZE] = 100; p[P_WMIX] = p[P_VMIX] = p[P_SMIX] = p[P_RMIX] = 90; p[P_WPING] = 64; p[P_WDECAY] = 110; for (int i = 0; i < 6; i++) td_note_on(50 + i * 3, 100); run(200, 0.5f);
     { clock_t c = clock(); run(8000, 0.5f); double t = (double)(clock() - c) / CLOCKS_PER_SEC; printf("info  everything on: %.2f %% of one PC core, %d grains\n", 100 * t / (8000 * 256 / 44100.0), td_view()->active); }
     printf("%s: %d failed\n", fails ? "ENGINE TEST" : "engine test", fails); return fails != 0; }

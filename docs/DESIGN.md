@@ -3,7 +3,7 @@
 Written = code exists and its test passes. Planned = not written yet.
 
 ## Engine (written: app/dsp/tendril.c)
-- BODY: mono 16-bit ring, 131072 samples: 2.97 s, 5.9 s or 11.9 s by averaging 1, 2 or 4 samples (LENGTH).
+- BODY: mono 16-bit ring, 126976 samples: 2.88 s, 5.8 s or 11.5 s by averaging 1, 2 or 4 samples (LENGTH).
 - FIBRE: 48 masses and springs along the body. LEFT and RIGHT are hands that drag it. Displacement moves where grains
   read; the fibre's speed bends their pitch. GRIP, GIVE (spring back or stay bent), TENSION.
 - Four LOOPS with their own start, length, speed, level, pitch and pan; up to 24 grains between them.

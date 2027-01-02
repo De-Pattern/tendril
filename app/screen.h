@@ -349,6 +349,10 @@ static void pic_water(void)                       /* the filters' energy as swel
     const td_view_t *v = td_view();
     int i, x, y;
     if (!sc_y0) for (x = 0; x < 200; x++) { float q = (float)x * (7.6f / 199) - 0.3f, h = 0; for (i = 0; i < 8; i++) { float d = (q - (float)i) * 1.9f, w = 1 / (1 + d * d); h += w * w * td_min(1, v->water[i]); } pr[x] = td_min(1.3f, 1.25f * rt(h)) * td_min(1, (float)(x < 100 ? x : 199 - x) * 0.05f); }
+    if (!sc_y0) for (i = 0; i < 6; i++) {          /* struck: two crests run out from each tap */
+        const float a = v->hit[i].a, at = 199 * v->hit[i].u, r = 200 * v->hit[i].r;
+        if (a > 0.04f) for (x = 0; x < 200; x++) { float d = ab(ab((float)x - at) - r) * 0.16f; if (d < 2) { d = 1 - 0.25f * d * d; pr[x] = td_min(1.3f, pr[x] + 0.8f * a * d * d); } }
+    }
     for (i = 0; i < 13; i++) {
         float base = 64 + 7.6f * (float)i, c = ((float)i - 6) * 0.27f, rw = 1 / (1 + c * c), py = base;
         if (off_strip(base - 62, base + 5)) continue;

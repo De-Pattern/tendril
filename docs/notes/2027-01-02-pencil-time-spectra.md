@@ -40,3 +40,14 @@ The hatched stems of this morning were not wanted: back to the first strands and
   out, they were only roughness. A long SLIDE leads each voice to its nearest note of the next chord. 95 to 100 %.
 - **TUNE** (default 110) and **NOTES** (KEYS, ALL 12, MAJOR, MINOR, PENTA, MINOR 5, FIFTHS, OCTAVES) on the page's second row, CC 29 and 30.
   TUNE 0 is the old way. Patches from 0.2 load, with TUNE at 110.
+
+## WATER struck (after 0.2)
+
+- Asked for: impulses, taken from the sound by a multiband follower, tapping a spectral membrane that can be damped and tuned; four
+  new knobs; root and scale in the global settings.
+- **PING** (flow to struck), **DAMP**, **DECAY**, **SCALE** on WATER's second row, CC 31, 14, 15, 3. Eight bands watch for sudden swells;
+  each taps a round skin (sixteen modes at a drumhead's own ratios) at another place. PING 0 is WATER as it was.
+- **ROOT** and **SCALE** in GLO, last row. PLAYED follows the lowest note. SPECTRA's NOTES is now KEYS or SCALE, and SCALE is this key.
+- Settings are now kept in 32 places. Those saved by 0.2 are read and moved over.
+- New factory patch TAUT SKIN, eleventh.
+- The body is 2.88 s instead of 2.97 s: SPECTRA alone had left 5.6 KB of RAM free, and 8 KB are kept spare.

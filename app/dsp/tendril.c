@@ -66,6 +66,7 @@ typedef struct { float note, vel, env; uint8_t on, held; } note_t;
 typedef struct { float lo, bp; } svf_t;
 
 static struct {
+    int root, scale;
     int16_t *body, *verb;
     uint32_t n, w;                                 /* the body's length in use, the next sample written */
     int dec, dec_at;                               /* TIME: samples averaged into one */
@@ -157,6 +158,7 @@ void td_cell(int c, int of, float pr)
 void td_gesture(int w, float a) { if (w >= 0 && w < 5) S.gest_to[w] = clampf(a, 0, 1); }
 void td_push(float dx, float dy) { S.svx = clampf(S.svx + dx, -4, 4); S.svy = clampf(S.svy + dy, -4, 4); }
 void td_path(const uint8_t *xy, int n) { int i; S.npath = 0; for (i = 0; i < n && i < TD_PATH; i++) { S.path[i][0] = xy[2 * i]; S.path[i][1] = xy[2 * i + 1]; } S.npath = i; }
+void td_key(int root, int scale) { S.root = root; S.scale = scale; }
 void td_panic(void) { int i; td_notes_off(); for (i = 0; i < TD_GRAINS; i++) S.g[i].on = 0; for (i = 0; i < TD_NOTES; i++) S.note[i].on = 0; zero(S.verb, TD_VERB_N * 2u); fx_clear(); }
 
 /* ------------------------------------------------------------------ fibre --- */
@@ -443,6 +445,91 @@ void td_peaks(uint8_t *out, int cols)
 INL float svf(svf_t *f, float st, float q, float x) { f->lo += st * f->bp; f->bp += st * (x - f->lo - q * f->bp); return f->bp; }
 static float svf_hz(float hz) { return minf(2.0f * sn(0.5f * minf(hz, 6400.0f) / HR), 1.35f); }
 
+#define FN 1024
+static struct { int16_t hist[FN]; float re[FN], im[FN], hz[TD_PARTIALS], amp[TD_PARTIALS], thz[TD_PARTIALS], tamp[TD_PARTIALS], ph[TD_PARTIALS], inc[TD_PARTIALS], nt[TD_PARTIALS], tg[TD_PARTIALS], lg[TD_PARTIALS], chroma[12], chord[TD_NOTES], f0, pw, mk, air; int at, stage, nch, root, key; uint8_t age[TD_PARTIALS]; } F;
+INL float lg2(float x)                            /* octaves, to a hundredth of a cent */
+{
+    union { float f; uint32_t u; } v; float e, t;
+    v.f = x; e = (float)((int)(v.u >> 23) - 127); v.u = (v.u & 0x7FFFFFu) | 0x3F800000u;
+    t = (v.f - 1.41421356f) / (v.f + 1.41421356f);
+    return e + 0.5f + t * (2.88539f + t * t * (0.961797f + 0.577f * t * t));
+}
+/* the chord as it was last played: fingers lifted one by one do not take it apart */
+static void chord_now(void)
+{
+    int i, j, n = 0, fresh = 0;
+    for (i = 0; i < TD_NOTES; i++) if (S.note[i].held) { n++; for (j = 0; j < F.nch; j++) if (F.chord[j] == S.note[i].note) break; fresh |= j == F.nch; }
+    if (!n || !fresh) return;
+    for (i = F.nch = 0; i < TD_NOTES; i++) if (S.note[i].held) F.chord[F.nch++] = S.note[i].note;
+    for (i = 1, j = 0; i < F.nch; i++) if (F.chord[i] < F.chord[j]) j = i;
+    F.root = (int)F.chord[j] % 12; F.key = -1;
+}
+/* the nearest note to o, in octaves above 1 Hz: an overtone of the chord, or a note of the instrument's key */
+static float note_near(float o, int keys)
+{
+    static const uint16_t SET[10] = {0xFFF, 0xAB5, 0x5AD, 0x6AD, 0x295, 0x4A9, 0x5AB, 0x555, 0x081, 0x001};
+    const float c0 = 3.0313597f;                   /* C-1, 8.1758 Hz */
+    float best = o, d = 9, e, q;
+    int i;
+    if (keys && F.nch) {
+        for (i = 0; i < F.nch; i++) {
+            float b = c0 + (F.chord[i] + V[P_PITCH]) * (1.0f / 12.0f), r = o - b;
+            if (r < 0) q = b + (float)(int)(r - 0.5f);                       /* under the note: its octaves */
+            else { int h = (int)(ex2(r) + 0.5f), s = h <= 8 ? 1 : h <= 16 ? 2 : h <= 32 ? 4 : 8; h = (h + s / 2) / s * s; q = b + lg2((float)h); }
+            e = absf(q - o); if (e < d) { d = e; best = q; }
+        }
+    } else {
+        const float s = (o - c0) * 12.0f;
+        const int m = (int)(s + 0.5f), root = S.root ? S.root - 1 : F.root + (F.nch ? (int)V[P_PITCH] : 0);
+        int k;
+        for (k = m - 6; k <= m + 6; k++) if (SET[S.scale] >> ((k - root + 240) % 12) & 1) { e = absf((float)k - s); if (e < d) { d = e; best = c0 + (float)k * (1.0f / 12.0f); } }
+    }
+    return best;
+}
+/* WATER struck: every band's sudden swells (its transients) tap a stretched skin somewhere; sixteen of its modes ring, each in
+ * proportion to where and with what it was tapped. DAMP is a hand laid on it: the high modes go first. SCALE draws the modes,
+ * which lie between notes on a real skin, to the instrument's key */
+#define MODES 16
+static struct { float c[MODES], s[MODES], hz[MODES], env[8], tap, tens, in, out, level; uint8_t rest[8]; int nhit; } M;
+static void membrane(const float *x, float *L, float *R, const float *band, int h, float base)
+{
+    static const float RATIO[MODES] = {1, 1.593f, 2.136f, 2.295f, 2.653f, 2.917f, 3.156f, 3.500f, 3.598f, 3.648f, 4.059f, 4.132f, 4.230f, 4.601f, 4.832f, 4.903f};
+    const float stick = U(P_WSCALE), damp = U(P_WDAMP), wide = 0.45f * U(P_WSPREAD), ih = 1.0f / (float)h;
+    const float t60 = 0.09f * ex2(6.8f * U(P_WDECAY)) * (1 - 0.5f * damp), lose = -9.97f / (t60 * HR), high = 5.0f * damp * damp + 0.05f;
+    float pw = 0, tap0 = M.tap, k;
+    int i, b, m;
+    for (b = 0; b < 8; b++) {
+        const float e = band[b], over = e - 1.38f * M.env[b];
+        M.env[b] += (e - M.env[b]) * (e > M.env[b] ? 0.35f : 0.05f);
+        if (M.rest[b]) { M.rest[b]--; continue; }
+        if (over > 0.0015f) {
+            const float u = 0.08f + 0.84f * rnd(), a = rootf(over) * 0.30f, at = (float)b * 2.0f;
+            M.rest[b] = (uint8_t)(12 - b); M.tap = minf(1, M.tap + 2.5f * a); M.tens = minf(1, M.tens + a);
+            for (m = 0; m < MODES; m++) M.c[m] += a * sn(0.5f * u * (float)(m + 1)) * ex2(-0.33f * absf((float)m - at));
+            S.view.hit[M.nhit].u = u; S.view.hit[M.nhit].a = minf(1, 3.0f * a); S.view.hit[M.nhit].r = 0; M.nhit = (M.nhit + 1) % 6;
+        }
+    }
+    M.tap *= 0.5f; M.tens *= 0.96f;
+    for (i = 0; i < h; i++) { float q = 0.5f * x[i] * (tap0 + (M.tap - tap0) * (float)(i + 1) * ih); L[i] += q; R[i] += q; }      /* the tap itself */
+    for (m = 0; m < MODES; m++) {
+        float f = base * RATIO[m] * (1.0f + B(P_WBEND) * 0.5f * (RATIO[m] - 1) * 0.3f), c = M.c[m], s = M.s[m], rc, rs, r, pl, pr;
+        if (stick > 0) { const float o = lg2(f); f = ex2(o + stick * (note_near(o, 0) - o)); }
+        M.hz[m] = M.hz[m] > 0 ? M.hz[m] + 0.25f * (f - M.hz[m]) : f;
+        if (absf(c) + absf(s) < 1e-5f) { M.c[m] = M.s[m] = 0; continue; }
+        f = minf(0.45f, M.hz[m] * (1.0f + 0.12f * U(P_WRIP) * M.tens) / HR);                       /* struck hard, the skin is tighter: the note falls as it settles */
+        r = ex2(maxf(lose * (1.0f + high * (RATIO[m] - 1)), -0.02f));
+        rc = r * sn(f + 0.25f); rs = r * sn(f);
+        pl = (m & 1) ? 1 - wide : 1 + wide; pr = 2 - pl;
+        for (i = 0; i < h; i++) { const float n = c * rc - s * rs; s = s * rc + c * rs; c = n; L[i] += s * pl; R[i] += s * pr; }
+        M.c[m] = c; M.s[m] = s; pw = maxf(absf(c), absf(s));
+        if (pw > S.view.water[m >> 1]) S.view.water[m >> 1] = minf(1, 0.5f * S.view.water[m >> 1] + 1.6f * pw);
+    }
+    for (i = 0, pw = k = 0; i < h; i++) { pw += L[i] * L[i] + R[i] * R[i]; k += x[i] * x[i]; }
+    if (k * ih > 1e-6f) { M.in += (k - M.in) * 0.004f; M.out += (0.5f * pw - M.out) * 0.004f; }
+    k = clampf(rootf((M.in + 1e-5f) / (M.out + 1e-5f)), 0.25f, 7.0f);
+    M.level += (k - M.level) * 0.004f;
+}
+
 #define WDL 256
 static struct { float wan[8], wto[8], chirp[8], dph; int16_t dl[2][WDL]; int at; svf_t a[8], p[8], body[2]; float st[8], mv[8], fast[8], slow[8], place[8], goes[8], g[8][2], last[2], skin, wet, level, c, s, re[4][4], im[4][4], rz; uint8_t sw[8]; } W;
 static const float AP_R[4] = {0.47940087f, 0.87621849f, 0.97659759f, 0.99749917f}, AP_I[4] = {0.16175850f, 0.73302892f, 0.94534971f, 0.99059915f};
@@ -453,10 +540,11 @@ static void water(float *io, int h)                /* the sound plays through na
 {
     const float mix = U(P_WMIX), base = 110.0f * ex2(U(P_WDEPTH) * 3.0f), fall = 0.05f * ex2((0.55f - U(P_WSIZE)) * 5.0f);
     const float sh = V[P_WSHIFT], hz = (ex2(absf(sh) * (9.97f / 63.0f)) - 1.0f) * (sh < 0 ? -1.0f : 1.0f);
-    const float rip = U(P_WRIP), dc = sn(hz / HR + 0.25f), ds = sn(hz / HR);
-    float skin[HALF], low[HALF], mv[HALF], L[HALF], R[HALF], ss = 0, ws = 0, k;
+    const float ping = U(P_WPING), flow = (1 - ping) * (1 - ping), rip = U(P_WRIP), dc = sn(hz / HR + 0.25f), ds = sn(hz / HR);
+    float skin[HALF], low[HALF], mv[HALF], L[HALF], R[HALF], band[8], ss = 0, ws = 0, k;
     int i, b, j;
-    if (mix <= 0) { for (b = 0; b < 8; b++) S.view.water[b] *= 0.9f; return; }
+    if (mix <= 0) { for (b = 0; b < 8; b++) S.view.water[b] *= 0.9f; for (b = 0; b < 6; b++) S.view.hit[b].a = 0; return; }
+    for (b = 0; b < 6; b++) { S.view.hit[b].a *= 0.975f; S.view.hit[b].r += 0.011f; }
     k = 1.5f - 0.5f * (W.c * W.c + W.s * W.s); W.c *= k; W.s *= k;
     if (sh == 0) { W.s -= W.s * 0.02f; W.c += (1 - W.c) * 0.02f; }
     for (i = 0; i < h; i++) {
@@ -473,7 +561,7 @@ static void water(float *io, int h)                /* the sound plays through na
         float sum = 0, r, sw, g, gl, gr, dl, dr, to = svf_hz(base * ex2((float)b * 0.62f));
         W.st[b] += (to - W.st[b]) * 0.3f;
         for (i = 0; i < h; i++) sum += absf(svf(&W.a[b], W.st[b], 0.33f, skin[i]));
-        sum /= (float)h;
+        sum /= (float)h; band[b] = sum;
         W.fast[b] += (sum - W.fast[b]) * (sum > W.fast[b] ? 0.55f : minf(0.9f, fall));
         W.slow[b] += (sum - W.slow[b]) * (sum > W.slow[b] ? 0.03f : 0.004f);
         r = W.fast[b] / (W.slow[b] + 1e-6f); sw = minf(r * r, 4.0f);
@@ -482,13 +570,19 @@ static void water(float *io, int h)                /* the sound plays through na
         W.wan[b] += (W.wto[b] - W.wan[b]) * 0.02f; W.chirp[b] *= 0.945f - 0.03f * (float)b * 0.125f;
         W.sw[b] = sw > (W.sw[b] ? 1.5f : 2.5f);
         W.place[b] += (W.goes[b] - W.place[b]) * 0.12f;
-        g = 0.07f * W.level * sw; r = W.place[b] * U(P_WSPREAD);
+        g = 0.07f * W.level * sw * flow; r = W.place[b] * U(P_WSPREAD);
         gl = W.g[b][0]; gr = W.g[b][1];
         dl = (g * (1 - r) - gl) / (float)h; dr = (g * (1 + r) - gr) / (float)h;
         W.mv[b] += (minf(W.st[b] * 1.06f * (1.0f + B(P_WBEND) * 0.9f) * ex2(rip * (0.30f * W.wan[b] - 1.1f * W.chirp[b])), 1.35f) - W.mv[b]) * 0.4f;
         for (i = 0; i < h; i++) { float v = svf(&W.p[b], W.mv[b], 0.055f, mv[i]); gl += dl; gr += dr; L[i] += v * gl; R[i] += v * gr; }
         W.g[b][0] = gl; W.g[b][1] = gr;
-        S.view.water[b] = minf(1, W.fast[b] * 8.0f) * sw * 0.25f;
+        S.view.water[b] = maxf(minf(1, W.fast[b] * 8.0f) * sw * 0.25f * flow, ping > 0 ? 0.93f * S.view.water[b] : 0);
+    }
+    if (ping > 0) {
+        float ml[HALF], mr[HALF];
+        for (i = 0; i < h; i++) ml[i] = mr[i] = 0;
+        membrane(skin, ml, mr, band, h, 0.5f * base);
+        for (i = 0; i < h; i++) { const float q = rootf(ping) * M.level; L[i] += q * ml[i]; R[i] += q * mr[i]; low[i] *= flow; }
     }
     W.dph = fracf(W.dph + (float)h * (0.23f + 0.9f * rip) / HR);
     {
@@ -568,47 +662,6 @@ static void vockeys(float *io, int h)              /* twelve bands of the sound,
  * so do the hands. What is too high or too brief to be a partial stays as breath.
  * TUNE draws every sine to a note: with NOTES at KEYS, to the nearest overtone of the chord you play (or played last), else to
  * a scale on its lowest note. Before any key is played, on the note the sound itself leans on */
-#define FN 1024
-static struct { int16_t hist[FN]; float re[FN], im[FN], hz[TD_PARTIALS], amp[TD_PARTIALS], thz[TD_PARTIALS], tamp[TD_PARTIALS], ph[TD_PARTIALS], inc[TD_PARTIALS], nt[TD_PARTIALS], tg[TD_PARTIALS], lg[TD_PARTIALS], chroma[12], chord[TD_NOTES], f0, pw, mk, air; int at, stage, nch, root, key; uint8_t age[TD_PARTIALS]; } F;
-INL float lg2(float x)                            /* octaves, to a hundredth of a cent */
-{
-    union { float f; uint32_t u; } v; float e, t;
-    v.f = x; e = (float)((int)(v.u >> 23) - 127); v.u = (v.u & 0x7FFFFFu) | 0x3F800000u;
-    t = (v.f - 1.41421356f) / (v.f + 1.41421356f);
-    return e + 0.5f + t * (2.88539f + t * t * (0.961797f + 0.577f * t * t));
-}
-/* the chord as it was last played: fingers lifted one by one do not take it apart */
-static void chord_now(void)
-{
-    int i, j, n = 0, fresh = 0;
-    for (i = 0; i < TD_NOTES; i++) if (S.note[i].held) { n++; for (j = 0; j < F.nch; j++) if (F.chord[j] == S.note[i].note) break; fresh |= j == F.nch; }
-    if (!n || !fresh) return;
-    for (i = F.nch = 0; i < TD_NOTES; i++) if (S.note[i].held) F.chord[F.nch++] = S.note[i].note;
-    for (i = 1, j = 0; i < F.nch; i++) if (F.chord[i] < F.chord[j]) j = i;
-    F.root = (int)F.chord[j] % 12; F.key = -1;
-}
-/* the nearest note to o, in octaves above 1 Hz */
-static float note_near(float o)
-{
-    static const uint16_t SET[8] = {0x4A9, 0xFFF, 0xAB5, 0x5AD, 0x295, 0x4A9, 0x081, 0x001};
-    const int set = (int)V[P_SNOTES];
-    const float c0 = 3.0313597f;                   /* C-1, 8.1758 Hz */
-    float best = o, d = 9, e, q;
-    int i;
-    if (!set && F.nch) {
-        for (i = 0; i < F.nch; i++) {
-            float b = c0 + (F.chord[i] + V[P_PITCH]) * (1.0f / 12.0f), r = o - b;
-            if (r < 0) q = b + (float)(int)(r - 0.5f);                       /* under the note: its octaves */
-            else { int h = (int)(ex2(r) + 0.5f), s = h <= 8 ? 1 : h <= 16 ? 2 : h <= 32 ? 4 : 8; h = (h + s / 2) / s * s; q = b + lg2((float)h); }
-            e = absf(q - o); if (e < d) { d = e; best = q; }
-        }
-    } else {
-        float s = (o - c0) * 12.0f - V[P_PITCH];
-        int m = (int)(s + 0.5f), k;
-        for (k = m - 6; k <= m + 6; k++) if (SET[set] >> ((k - F.root + 120) % 12) & 1) { e = absf((float)k - s); if (e < d) { d = e; best = c0 + ((float)k + V[P_PITCH]) * (1.0f / 12.0f); } }
-    }
-    return best;
-}
 static void fft_pass(float *re, float *im, int len)
 {
     const int half = len >> 1, st = 1024 / len;
@@ -633,8 +686,8 @@ static void partials(int focus, int glide, float tune, float tr, float warp)
         pm[k] = m[i]; pf[k] = (float)i;
     }
     for (k = 0; k < TD_PARTIALS; k++) used[k] = got[k] = 0;
-    k = ((int)V[P_SNOTES] * 64 + (int)V[P_PITCH] + 32) * 12 + F.root;
-    if (k != F.key) { F.key = k; for (k = 0; k < TD_PARTIALS; k++) if (F.nt[k] > 0 && absf(note_near(F.nt[k]) - F.nt[k]) > 0.006f) F.nt[k] = 0; }   /* another chord: notes it lacks fade where they are */
+    k = (((int)V[P_SNOTES] * 64 + (int)V[P_PITCH] + 32) * 12 + F.root) * 130 + S.root * 10 + S.scale;
+    if (k != F.key) { F.key = k; for (k = 0; k < TD_PARTIALS; k++) if (F.nt[k] > 0 && absf(note_near(F.nt[k], V[P_SNOTES] < 1) - F.nt[k]) > 0.006f) F.nt[k] = 0; }   /* another chord: notes it lacks fade where they are */
     for (i = 0; i < n; i++) {
         int b = (int)pf[i], best = -1;
         float a = rootf(m[b - 1]), c = rootf(m[b + 1]), y = rootf(pm[i]), d, near;
@@ -643,7 +696,7 @@ static void partials(int focus, int glide, float tune, float tr, float warp)
         if (pm[i] <= 0) { got[i] = 1; continue; }
         if (!F.nch) F.chroma[((int)((lg2(pf[i]) - 3.0313597f) * 12.0f + 0.5f) + 1200) % 12] += pm[i];
         if (tune > 0) {                            /* a voice keeps one note and swells there; the sound moves from voice to voice */
-            float o = lg2(maxf(25.0f, pf[i] * tr + (pf[i] - F.f0) * tr * warp)), t = note_near(o), e;
+            float o = lg2(maxf(25.0f, pf[i] * tr + (pf[i] - F.f0) * tr * warp)), t = note_near(o, V[P_SNOTES] < 1), e;
             for (k = 0, near = absf(t - o) + 0.02f; k < TD_PARTIALS; k++) if (F.nt[k] > 0 && (F.amp[k] > 0.002f || used[k]) && (e = absf(F.nt[k] - o)) < near) { near = e; best = k; }
             if (best < 0 && glide) for (k = 0, d = 0.45f; k < TD_PARTIALS; k++) if (!used[k] && F.nt[k] <= 0 && F.amp[k] > 0.002f && (e = absf(F.lg[k] - t)) < d) { d = e; best = k; }  /* a long SLIDE: a voice the last chord left goes to its nearest new note */
             if (best < 0) for (k = 0, d = 0.004f; k < TD_PARTIALS; k++) if (!used[k] && F.amp[k] < d) { d = F.amp[k]; best = k; }
@@ -680,7 +733,6 @@ static void spectra(float *io, int h)
     float L[HALF], R[HALF], air[HALF], pw = 0, mk = 0, loud, breath;
     const float loose = 1.0f - U(P_STUNE), tune = 1.0f - loose * loose, rise = clampf(4.0f * slide, 0.05f, 0.35f), port = clampf(6.0f * slide, 0.06f, 1.0f);
     int i, k;
-    chord_now();
     for (i = 0; i < h; i++) { F.hist[F.at] = (int16_t)(clampf(0.5f * (io[2 * i] + io[2 * i + 1]), -3.9f, 3.9f) * 8192.0f); F.at = (F.at + 1) & (FN - 1); }
     if (mix <= 0) { for (k = 0; k < TD_PARTIALS; k++) { F.amp[k] *= 0.9f; S.view.part_amp[k] = F.amp[k]; } F.stage = 0; return; }
     if (F.stage == 0) {                            /* a look takes seven blocks: none pays for all of it */
@@ -749,7 +801,7 @@ static void space(float *io, int h)
     }
 }
 static float half_last[2], half_z[2];
-static void fx_clear(void) { zero(&W, sizeof W); zero(&K, sizeof K); zero(&F, sizeof F); zero(&Q, sizeof Q); W.level = W.c = 1; half_last[0] = half_last[1] = half_z[0] = half_z[1] = 0; }
+static void fx_clear(void) { zero(&W, sizeof W); zero(&M, sizeof M); M.level = 1; zero(&K, sizeof K); zero(&F, sizeof F); zero(&Q, sizeof Q); W.level = W.c = 1; half_last[0] = half_last[1] = half_z[0] = half_z[1] = 0; }
 
 /* ------------------------------------------------------------------ render --- */
 void td_render(const float *in, float *out, int n)
@@ -810,7 +862,7 @@ void td_render(const float *in, float *out, int n)
     if (fx) {                                      /* the effects at half the rate; what they leave of the highs is kept by the difference */
         int h = n / 2;
         for (i = 0; i < h; i++) for (c = 0; c < 2; c++) before[2 * i + c] = half[2 * i + c] = 0.5f * (wet[4 * i + c] + wet[4 * i + 2 + c]);
-        vockeys(half, h); spectra(half, h); water(half, h); space(half, h);
+        chord_now(); vockeys(half, h); spectra(half, h); water(half, h); space(half, h);
         {
             float keep = (1 - U(P_WMIX)) * (1 - U(P_VMIX)) * (1 - U(P_SMIX));
             for (i = 0; i < h; i++) for (c = 0; c < 2; c++) {

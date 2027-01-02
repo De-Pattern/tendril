@@ -12,7 +12,7 @@
 
 #define TD_RATE 44100.0f
 #define TD_BLOCK 256
-#define TD_BODY_N 131072u
+#define TD_BODY_N 126976u                     /* 2.88 s */
 #define TD_NODES 48
 #define TD_LOOPS 4
 #define TD_GRAINS 24
@@ -47,7 +47,7 @@ enum {
     P_SQMODE, P_SQRATE, P_SQLEN, P_SQGATE, P_SQBRANCH, P_SQXDIV, P_SQYDIV, P_SQSCALE,
     P_SQADD, P_SQSHAPE, P_SQXOR, P_SQAND, P_SQRANGE, P_SQBASE, P_SQDEST, P_TEMPO,
     /* added later, so at the end: older patches keep their places */
-    P_HUE, P_WRIP, P_SWARP, P_TAPE, P_STUNE, P_SNOTES,
+    P_HUE, P_WRIP, P_SWARP, P_TAPE, P_STUNE, P_SNOTES, P_WPING, P_WDAMP, P_WDECAY, P_WSCALE,
     P_N
 };
 enum { PL_START, PL_LEN, PL_SPEED, PL_LEVEL, PL_PITCH, PL_PAN };
@@ -60,6 +60,7 @@ typedef struct {                        /* what the screen draws: written by the
     float loop_ph[TD_LOOPS], loop_u[TD_LOOPS], loop_env[TD_LOOPS], loop_gain[TD_LOOPS];
     struct { float u, pan, amp; uint8_t loop, on; } grain[TD_GRAINS];
     float water[8], voc[12];
+    struct { float u, a, r; } hit[6];   /* WATER struck: where, how hard, how far its ring has run */
     float part_hz[TD_PARTIALS], part_amp[TD_PARTIALS];
     float seed_x, seed_y, in_peak, out_peak, head;
     uint8_t frozen, active;
@@ -69,6 +70,7 @@ void td_init(int16_t *body, uint32_t body_n, int16_t *verb);   /* body_n <= TD_B
 void td_body_size(uint32_t body_n);              /* lend the end of the body to someone else (Bluetooth audio) */
 void td_params(const int16_t *p);                /* once a block, before td_render: the values to use */
 void td_render(const float *in, float *out, int n);   /* stereo interleaved, +-1; n a multiple of 4, <= TD_BLOCK */
+void td_key(int root, int scale);                /* the instrument's key: root 0 = as played, 1..12 = C..B; see GLOB in app.c for the scales */
 void td_freeze(int on);
 int td_frozen(void);
 void td_note_on(int note, int vel);
