@@ -51,3 +51,10 @@ The hatched stems of this morning were not wanted: back to the first strands and
 - Settings are now kept in 32 places. Those saved by 0.2 are read and moved over.
 - New factory patch TAUT SKIN, eleventh.
 - The body is 2.88 s instead of 2.97 s: SPECTRA alone had left 5.6 KB of RAM free, and 8 KB are kept spare.
+
+## One FM-1 into another
+
+- De-Pattern asked to advertise it: USB-C to USB-C data cable, "running any fw". Checked first. **Not any**: tests/fm1_link.sh feeds the
+  platform's own descriptors to the host's parser. Stereo 16-bit firmwares are taken (Tendril among them); 4 and 8 channels are not; MIDI-only
+  ones send no sound. The stock firmware is said by reviews to send USB audio; its descriptor was not seen.
+- ChoralRoot 0.31 linked two FM-1s by a plain cable on their own batteries, for MIDI. Sound this way has not been tried on two FM-1s: the pages say so until it has.

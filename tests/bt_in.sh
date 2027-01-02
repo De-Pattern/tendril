@@ -10,3 +10,6 @@ cc $F -c "$B/bt_sbc.c" -o "$O/enc.o" &            # (it includes the rest of the
 wait
 cc $F -fsanitize=address,undefined -fno-sanitize=alignment,shift -fno-sanitize-recover=all tests/bt_in_test.c "$O"/dec_*.o "$O/enc.o" -o "$O/test" -lm
 "$O/test"
+
+# and sound from another FM-1 by USB (here because the same build job has the platform)
+sh tests/fm1_link.sh

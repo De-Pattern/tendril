@@ -35,6 +35,7 @@ What it does
 - Built-in sounds and plain oscillator shapes, so it plays with nothing plugged in
 - Tap REC to record sound, hold REC to record and loop knob movements
 - Optional sequencer: joined steps, grids and bit patterns
+- One FM-1 into another: a USB-C to USB-C data cable, and the other can run any firmware that sends stereo sound over USB (try this on two FM-1s before posting)
 - Audio in over USB or Bluetooth, MIDI over USB, TRS and Bluetooth
 - Your phone as an extra controller, in its browser
 - Patches you can save, name and share from a web page
@@ -48,4 +49,4 @@ TENDRIL is an independent project and is not affiliated with M-VAVE.
 
 ## Tags
 
-M-VAVE FM-1, FM-1 firmware, FM1 synth, custom firmware, granular synthesis, granular synth, granular sampler, live granular, tape delay, varispeed, spectral filter, looper, resonator, vocoder, spectral synthesis, ambient, drone, sound design, experimental music, DIY synth, open source synth, pocket synth, TENDRIL, De-Pattern
+M-VAVE FM-1, FM-1 firmware, FM1 synth, custom firmware, granular synthesis, granular synth, granular sampler, live granular, tape delay, varispeed, spectral filter, looper, resonator, vocoder, spectral synthesis, ambient, drone, sound design, experimental music, DIY synth, open source synth, pocket synth, FM-1 to FM-1, USB audio, TENDRIL, De-Pattern

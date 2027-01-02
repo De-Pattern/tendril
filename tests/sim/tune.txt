@@ -34,3 +34,7 @@ spin SELECT 2
 turn K3 1
 wait 300
 shot set-key.png
+spin SELECT -2
+turn K4 1
+wait 500
+shot usb-host.png
