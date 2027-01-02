@@ -27,3 +27,4 @@ The hatched stems of this morning were not wanted: back to the first strands and
 - Still never run on a real FM-1.
 - **Purple** instead of blue, asked for before 0.2 went live: screen, site, logo, icons, film, pictures.
 - **Colour, chosen from eight purples**: a grey purple (SLATE) is the standard; WINE is a setting (COLOUR, GLO row 3). PATH's SEED knob is now ROLL: two knobs had one name.
+- **0.2 published** (pre-release, site, installer, film). CI run 53285928954, free RAM 9068 B. Waiting for the first test on a real FM-1, then The Firmware Hub.
