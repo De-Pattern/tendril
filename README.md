@@ -14,7 +14,7 @@ the simulator. Speed, battery life and the Bluetooth link are unknown until some
 - **Four loops** that change one another's timing, loudness and place, grain by grain
 - **Five gestures** on the keys: flutter, swell, bite, rattle, growl
 - **After the grains**: WATER (resonators), VOCKEYS (vocoder), SPECTRA (resynthesis), SPACE
-- **Motion recording**: ten movements, each looping at its own length
+- **Two kinds of recording**: tap REC for sound, hold REC for knobs; ten movements, each looping at its own length
 - **An optional sequencer**: steps, a graph with two ways out of every step, a grid, or bits
 - MIDI over USB, Bluetooth and TRS, as a device or a USB host. 32 patches, kept with everything else at power-off
 - Dark and light screens, dimmable buttons, battery level

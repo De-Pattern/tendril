@@ -58,6 +58,7 @@ typedef struct {
     float rate, age, step;                         /* body samples a sample; 0..1 through its window; its speed */
     float atk, rel, iatk, irel;
     float gl, gr, amp;
+    float lo, bp, st, mix;                         /* its own filter: the band its place keeps */
     uint8_t on, loop, dying;
 } grain_t;
 typedef struct { float ph, due, env, place; } loop_t;
@@ -165,6 +166,7 @@ INL float fibre(const float *d, float u)           /* the fibre's field at u, 0 
     int i = (int)x;
     return d[i] + (x - (float)i) * (d[i + 1] - d[i]);
 }
+INL float strain(float u) { return (fibre(S.d, u + 0.025f) - fibre(S.d, u - 0.025f)) * 20.0f; }   /* + stretched here, - squeezed */
 static void fibre_step(float dt)
 {
     const float grip = 0.03f + 0.22f * U(P_GRIP), ig = 1.0f / grip;
@@ -251,6 +253,7 @@ static void grain_start(int li, float u, float semis, float amp, float size_s, i
     wl = sn(place + 0.25f); wr = sn(place);
     g->amp = amp;
     g->gl = wl * amp; g->gr = wr * amp;
+    g->lo = g->bp = 0; g->st = -1; g->mix = 0;
     g->loop = (uint8_t)li; g->dying = 0; g->on = 1;
 }
 
@@ -267,13 +270,13 @@ static void loops_step(int n)
     for (i = 0; i < 4; i++) {
         float secs = maxf(0.03f, U(P_L0 + 6 * i + PL_LEN) * U(P_L0 + 6 * i + PL_LEN) * (float)S.n * (float)S.dec / TD_RATE), c = 0;
         for (j = 0; j < 4; j++) if (hear[i][j]) c += (float)hear[i][j] * sn(S.l[j].ph - S.l[i].ph);
-        dph[i] = B(P_L0 + 6 * i + PL_SPEED) * 2.0f * dt / secs + twp * 0.9f * c * dt;    /* coupled, they pull together or apart */
+        dph[i] = B(P_L0 + 6 * i + PL_SPEED) * 2.0f * dt / (secs * clampf(1.0f + 1.4f * strain(S.l[i].place), 0.35f, 3.0f)) + twp * 0.9f * c * dt;    /* coupled, they pull together or apart */
     }
     norm = 1.0f / rootf(1.0f + over * 1.1f);
     for (i = 0; i < 4; i++) {
         loop_t *l = &S.l[i];
         const int p = P_L0 + 6 * i;
-        float g = U(p + PL_LEVEL), x = 0, len = U(p + PL_LEN) * U(p + PL_LEN), sizei = size, period;
+        float g = U(p + PL_LEVEL), x = 0, haste, len = U(p + PL_LEN) * U(p + PL_LEN), sizei = size, period;
         l->ph = fracf(l->ph + dph[i] + 4.0f);
         for (j = 0; j < 4; j++) if (hear[i][j]) x += (float)hear[i][j] * minf(1.0f, S.l[j].env * 5.0f);
         x = clampf(x, -1, 1);
@@ -285,7 +288,10 @@ static void loops_step(int n)
         S.view.loop_ph[i] = l->ph;
         S.view.loop_u[i] = clampf(l->place + fibre(S.d, l->place), 0, 1);
         if (rattle > 0) sizei = sizei + (0.014f - sizei) * minf(1.0f, rattle * 1.4f);
+        haste = minf(2.0f, absf(fibre(S.v, l->place)));
+        if (sizei > 0.04f) sizei = maxf(0.04f, sizei / (1.0f + 2.0f * haste));
         period = sizei / over;
+        if (haste > 0.15f) l->due = minf(l->due, period);
         if (rattle > 0) period *= 1.0f + rattle * rnd() * 2.5f;
         l->due -= dt;
         for (k = 0; l->due <= 0 && k < 3; k++) {
@@ -315,15 +321,19 @@ static void loops_step(int n)
     S.view.active = (uint8_t)live;
 }
 
-/* one grain into the block: 4-point Hermite, a smoothed window, its speed bent by the hands under it */
-TD_HOT static void grain_run(grain_t *g, float *out, int n, float bend, float *env)
+/* one grain into the block: 4-point Hermite, a smoothed window, then its band: low below, band above, as `low` says */
+TD_HOT static void grain_run(grain_t *g, float *out, int n, float bend, float step, float st1, float mix1, float low, float *env)
 {
     const int16_t *b = S.body;
     const uint32_t N = S.n;
     uint32_t i = g->idx, f = g->frac;
     const int32_t st = (int32_t)(clampf(g->rate * bend, -4.0f, 4.0f) * 65536.0f);
     float age = g->age, sum = 0, gl = g->gl * (1.0f / 32768.0f), gr = g->gr * (1.0f / 32768.0f);
+    const float in = 1.0f / (float)n, q = 1.05f - 0.85f * mix1, gb = (0.45f + 1.6f * q) * (1 - low), gw = 1.25f * low;
+    float lo = g->lo, bp = g->bp, fs, dst, mix, dm;
     int k;
+    if (g->st < 0) { g->st = st1; g->mix = mix1; }
+    fs = g->st; dst = (st1 - fs) * in; mix = g->mix; dm = (mix1 - mix) * in;
     for (k = 0; k < n; k++) {
         uint32_t i0 = i ? i - 1 : N - 1, i2 = i + 1 < N ? i + 1 : 0, i3 = i2 + 1 < N ? i2 + 1 : 0;
         float x = (float)f * (1.0f / 65536.0f), y0 = b[i0], y1 = b[i], y2 = b[i2], y3 = b[i3];
@@ -333,6 +343,9 @@ TD_HOT static void grain_run(grain_t *g, float *out, int n, float bend, float *e
         if (age < g->atk) { e = age * g->iatk; w = e * e * (3.0f - 2.0f * e); }
         e = (1.0f - age) * g->irel;
         if (e < 1) { if (e < 0) e = 0; w *= e * e * (3.0f - 2.0f * e); }
+        fs += dst; mix += dm;
+        lo += fs * bp; bp += fs * (s - lo - q * bp);
+        s += mix * (gb * bp + gw * lo - s);
         s *= w;
         sum += s < 0 ? -s : s;
         out[2 * k] += s * gl; out[2 * k + 1] += s * gr;
@@ -340,17 +353,18 @@ TD_HOT static void grain_run(grain_t *g, float *out, int n, float bend, float *e
         f = (uint32_t)a & 0xFFFFu;
         i += (uint32_t)(a >> 16);
         if (i >= N) i = i > 0x80000000u ? i + N : i - N;
-        age += g->step;
+        age += step;
         if (age >= 1) { g->on = 0; break; }
     }
-    g->idx = i; g->frac = f; g->age = age;
+    g->idx = i; g->frac = f; g->age = age; g->lo = lo; g->bp = bp; g->st = st1; g->mix = mix1;
     *env += sum * g->amp * (1.0f / 32768.0f) / (float)n;
 }
 
 static void grains_run(float *out, int n)
 {
     float env[4] = {0, 0, 0, 0}, growl = gest(4, P_GROWL), bite = gest(2, P_BITE);
-    float fm = 1.0f + growl * 0.05f * sn(S.growl_ph * 0.5f) + 0.0f;
+    const float fm = 1.0f + growl * 0.05f * sn(S.growl_ph * 0.5f), hue = U(P_HUE);
+    const float h0 = minf(S.hand[0], S.hand[1]), gap = absf(S.hand[1] - S.hand[0]), igap = 1.0f / maxf(gap, 0.08f), low = smooth(clampf((0.40f - gap) * 3.4f, 0, 1));   /* hands close: everything packed low */
     int i;
     for (i = 0; i < TD_GRAINS; i++) {
         grain_t *g = &S.g[i];
@@ -358,12 +372,17 @@ static void grains_run(float *out, int n)
         if (!g->on) continue;
         {
             float age = (float)(S.w >= g->idx ? S.w - g->idx : S.w + S.n - g->idx), u = 1.0f - age / (float)S.n;
-            /* a hand passing under a grain drags it: tape under a thumb */
-            float bend = 1.0f + clampf(fibre(S.v, u) * 1.1f, -0.9f, 1.6f) + bite * 0.12f * (1.0f - g->age);
+            /* a hand passing under a grain hurries it to its end, so the next, from the new place, is heard: never its pitch */
+            float bend = 1.0f + bite * 0.12f * (1.0f - g->age), v = absf(fibre(S.v, u)), e = strain(u), step, st, m;
+            float rel = clampf((u - h0) * igap, -0.25f, 1.25f), most = minf(g->atk, g->rel) * (1.0f / 64.0f);
+            step = g->step * (1.0f + 4.0f * minf(v, 1.5f)); if (step > most) step = maxf(most, g->step);
+            m = hue * clampf((1 - low) * (0.12f + 1.5f * maxf(0, gap - 0.42f)) + low * 0.95f + 0.8f * absf(e) + 0.15f * minf(v, 2.0f), 0, 0.97f);
+            st = low > 0.5f ? 2600.0f * ex2(-3.2f * (low - 0.5f) + 1.2f * rel + 1.5f * e) : 170.0f * ex2(5.3f * rel + 1.6f * e);
+            st = 2.0f * sn(0.5f * clampf(st, 70.0f, 7600.0f) / TD_RATE);
             S.view.grain[i].u = u; S.view.grain[i].amp = g->amp * (1.0f - absf(2.0f * g->age - 1.0f));
             S.view.grain[i].pan = g->gr - g->gl; S.view.grain[i].loop = g->loop;
             if (age < 260.0f * 4.0f / (float)S.dec && g->rate * bend > 1.0f / (float)S.dec && S.rec > 0) bend = 1.0f / (g->rate * (float)S.dec);   /* never past the head */
-            grain_run(g, out, n, bend * fm, &env[g->loop]);
+            grain_run(g, out, n, bend * fm, step, st, m, low, &env[g->loop]);
         }
     }
     for (i = 0; i < 4; i++) {
@@ -423,15 +442,17 @@ void td_peaks(uint8_t *out, int cols)
 INL float svf(svf_t *f, float st, float q, float x) { f->lo += st * f->bp; f->bp += st * (x - f->lo - q * f->bp); return f->bp; }
 static float svf_hz(float hz) { return minf(2.0f * sn(0.5f * minf(hz, 6400.0f) / HR), 1.35f); }
 
-static struct { svf_t a[8], p[8], body[2]; float st[8], mv[8], fast[8], slow[8], place[8], goes[8], g[8][2], last[2], skin, wet, level, c, s, re[4][4], im[4][4], rz; uint8_t sw[8]; } W;
+#define WDL 256
+static struct { float wan[8], wto[8], chirp[8], dph; int16_t dl[2][WDL]; int at; svf_t a[8], p[8], body[2]; float st[8], mv[8], fast[8], slow[8], place[8], goes[8], g[8][2], last[2], skin, wet, level, c, s, re[4][4], im[4][4], rz; uint8_t sw[8]; } W;
 static const float AP_R[4] = {0.47940087f, 0.87621849f, 0.97659759f, 0.99749917f}, AP_I[4] = {0.16175850f, 0.73302892f, 0.94534971f, 0.99059915f};
 INL float ap(float *z, float k, float x) { float y = k * (x + z[3]) - z[1]; z[1] = z[0]; z[0] = x; z[3] = z[2]; z[2] = y; return y; }
 
-static void water(float *io, int h)                /* the sound plays through narrow bands that its own swells open */
+static void water(float *io, int h)                /* the sound plays through narrow bands that its own swells open. Each band drifts; as it opens it is struck and
+ * slides up like a bubble let go; then all of it runs through a short, moving, returning delay: the light on the surface */
 {
     const float mix = U(P_WMIX), base = 110.0f * ex2(U(P_WDEPTH) * 3.0f), fall = 0.05f * ex2((0.55f - U(P_WSIZE)) * 5.0f);
     const float sh = V[P_WSHIFT], hz = (ex2(absf(sh) * (9.97f / 63.0f)) - 1.0f) * (sh < 0 ? -1.0f : 1.0f);
-    const float dc = sn(hz / HR + 0.25f), ds = sn(hz / HR);
+    const float rip = U(P_WRIP), dc = sn(hz / HR + 0.25f), ds = sn(hz / HR);
     float skin[HALF], low[HALF], mv[HALF], L[HALF], R[HALF], ss = 0, ws = 0, k;
     int i, b, j;
     if (mix <= 0) { for (b = 0; b < 8; b++) S.view.water[b] *= 0.9f; return; }
@@ -455,18 +476,38 @@ static void water(float *io, int h)                /* the sound plays through na
         W.fast[b] += (sum - W.fast[b]) * (sum > W.fast[b] ? 0.55f : minf(0.9f, fall));
         W.slow[b] += (sum - W.slow[b]) * (sum > W.slow[b] ? 0.03f : 0.004f);
         r = W.fast[b] / (W.slow[b] + 1e-6f); sw = minf(r * r, 4.0f);
-        if (sw > 2.5f && !W.sw[b]) W.goes[b] = rnd2();
+        if (sw > 2.5f && !W.sw[b]) { W.goes[b] = rnd2(); W.chirp[b] = 1; W.p[b].bp += rip * minf(0.5f, 5.0f * W.fast[b]); }
+        if (rnd() < 0.012f) W.wto[b] = rnd2();
+        W.wan[b] += (W.wto[b] - W.wan[b]) * 0.02f; W.chirp[b] *= 0.945f - 0.03f * (float)b * 0.125f;
         W.sw[b] = sw > (W.sw[b] ? 1.5f : 2.5f);
         W.place[b] += (W.goes[b] - W.place[b]) * 0.12f;
         g = 0.07f * W.level * sw; r = W.place[b] * U(P_WSPREAD);
         gl = W.g[b][0]; gr = W.g[b][1];
         dl = (g * (1 - r) - gl) / (float)h; dr = (g * (1 + r) - gr) / (float)h;
-        W.mv[b] += (minf(W.st[b] * 1.06f * (1.0f + B(P_WBEND) * 0.9f), 1.35f) - W.mv[b]) * 0.4f;
-        for (i = 0; i < h; i++) { float v = svf(&W.p[b], W.mv[b], 0.07f, mv[i]); gl += dl; gr += dr; L[i] += v * gl; R[i] += v * gr; }
+        W.mv[b] += (minf(W.st[b] * 1.06f * (1.0f + B(P_WBEND) * 0.9f) * ex2(rip * (0.30f * W.wan[b] - 1.1f * W.chirp[b])), 1.35f) - W.mv[b]) * 0.4f;
+        for (i = 0; i < h; i++) { float v = svf(&W.p[b], W.mv[b], 0.055f, mv[i]); gl += dl; gr += dr; L[i] += v * gl; R[i] += v * gr; }
         W.g[b][0] = gl; W.g[b][1] = gr;
         S.view.water[b] = minf(1, W.fast[b] * 8.0f) * sw * 0.25f;
     }
-    for (i = 0; i < h; i++) ws += L[i] * L[i] + R[i] * R[i];
+    W.dph = fracf(W.dph + (float)h * (0.23f + 0.9f * rip) / HR);
+    {
+        const float a = 0.55f * rip, d0 = 118.0f + 96.0f * rip * sn(W.dph), d1 = 118.0f + 96.0f * rip * sn(W.dph + 0.31f);
+        const float q0 = W.last[0] > 0 ? W.last[0] : d0, q1 = W.last[1] > 0 ? W.last[1] : d1, s0 = (d0 - q0) / (float)h, s1 = (d1 - q1) / (float)h;
+        float e0 = q0, e1 = q1;
+        for (i = 0; i < h; i++) {
+            float y0, y1, f; int q;
+            e0 += s0; e1 += s1;
+            q = (int)e0; f = e0 - (float)q; y0 = (float)W.dl[0][(W.at - q) & (WDL - 1)]; y0 += f * ((float)W.dl[0][(W.at - q - 1) & (WDL - 1)] - y0);
+            q = (int)e1; f = e1 - (float)q; y1 = (float)W.dl[1][(W.at - q) & (WDL - 1)]; y1 += f * ((float)W.dl[1][(W.at - q - 1) & (WDL - 1)] - y1);
+            y0 *= 1.0f / 8192.0f; y1 *= 1.0f / 8192.0f;
+            W.dl[0][W.at] = (int16_t)(clampf(L[i] + 0.55f * a * y1, -3.9f, 3.9f) * 8192.0f);
+            W.dl[1][W.at] = (int16_t)(clampf(R[i] + 0.55f * a * y0, -3.9f, 3.9f) * 8192.0f);
+            W.at = (W.at + 1) & (WDL - 1);
+            L[i] += a * y0; R[i] += a * y1;
+            ws += L[i] * L[i] + R[i] * R[i];
+        }
+        W.last[0] = d0; W.last[1] = d1;
+    }
     W.skin += (ss - W.skin) * 0.01f; W.wet += (0.5f * ws - W.wet) * 0.01f;
     k = rootf((W.skin + 1e-7f) / (W.wet + 1e-7f));
     W.level = clampf(W.level * (1 + 0.01f * (minf(k, 2) - 1)), 0.2f, 5.0f);
@@ -521,58 +562,98 @@ static void vockeys(float *io, int h)              /* twelve bands of the sound,
     }
 }
 
-/* SPECTRA: the strongest partials found in the sound, sung again by sixteen sines */
-#define FN 512
-static struct { float hist[FN], re[FN], im[FN], hz[TD_PARTIALS], amp[TD_PARTIALS], thz[TD_PARTIALS], tamp[TD_PARTIALS], ph[TD_PARTIALS]; int at, stage; } F;
-static void fft(float *re, float *im)
+/* SPECTRA: the strongest partials found in the sound, sung again by a choir of sines. A sine keeps its partial from one look
+ * to the next (the nearest in pitch), so it swells and glides and never hops. WARP moves the overtones apart or together;
+ * so do the hands. What is too high or too brief to be a partial stays as breath */
+#define FN 1024
+static struct { int16_t hist[FN]; float re[FN], im[FN], hz[TD_PARTIALS], amp[TD_PARTIALS], thz[TD_PARTIALS], tamp[TD_PARTIALS], ph[TD_PARTIALS], inc[TD_PARTIALS], f0, pw, mk, air; int at, stage; } F;
+static void fft_pass(float *re, float *im, int len)
 {
-    int i, j = 0, len, k;
-    for (i = 1; i < FN; i++) { int bit = FN >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { float t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
-    for (len = 2; len <= FN; len <<= 1) {
-        int half = len >> 1, st = 1024 / len;
-        for (k = 0; k < half; k++) {
-            float wr = sine[(k * st + 256) & 1023], wi = -sine[k * st];
-            for (i = k; i < FN; i += len) { int q = i + half; float a = re[q] * wr - im[q] * wi, b = re[q] * wi + im[q] * wr; re[q] = re[i] - a; im[q] = im[i] - b; re[i] += a; im[i] += b; }
-        }
+    const int half = len >> 1, st = 1024 / len;
+    int i, k;
+    for (k = 0; k < half; k++) {
+        float wr = sine[(k * st + 256) & 1023], wi = -sine[k * st];
+        for (i = k; i < FN; i += len) { int q = i + half; float a = re[q] * wr - im[q] * wi, b = re[q] * wi + im[q] * wr; re[q] = re[i] - a; im[q] = im[i] - b; re[i] += a; im[i] += b; }
     }
+}
+static void partials(int focus, int glide)
+{
+    float pf[TD_PARTIALS], pm[TD_PARTIALS], top = 0, *m = F.re;
+    uint8_t used[TD_PARTIALS], got[TD_PARTIALS];
+    int i, k, n = 0;
+    for (i = 0; i < FN / 2; i++) m[i] = F.re[i] * F.re[i] + F.im[i] * F.im[i];
+    for (i = 2; i < FN / 2 - 2; i++) if (m[i] > top) top = m[i];
+    top = maxf(top * 1e-5f, 2e-4f);
+    for (i = 2; i < FN / 2 - 2; i++) if (m[i] > top && m[i] >= m[i - 1] && m[i] > m[i + 1]) {       /* kept strongest first */
+        if (n == focus && m[i] <= pm[n - 1]) continue;
+        k = n < focus ? n++ : n - 1;
+        for (; k > 0 && pm[k - 1] < m[i]; k--) { pm[k] = pm[k - 1]; pf[k] = pf[k - 1]; }
+        pm[k] = m[i]; pf[k] = (float)i;
+    }
+    for (k = 0; k < TD_PARTIALS; k++) used[k] = got[k] = 0;
+    for (i = 0; i < n; i++) {
+        int b = (int)pf[i], best = -1;
+        float a = rootf(m[b - 1]), c = rootf(m[b + 1]), y = rootf(pm[i]), d, near;
+        pf[i] = ((float)b + clampf(0.5f * (a - c) / (a - 2 * y + c - 1e-9f), -0.5f, 0.5f)) * (HR / FN); pm[i] = y * (4.0f / FN);
+        near = maxf(24.0f, pf[i] * 0.045f);
+        for (k = 0; k < TD_PARTIALS; k++) if (!used[k] && F.tamp[k] > 0 && (d = absf(F.thz[k] - pf[i])) < near) { near = d; best = k; }
+        if (best >= 0) { used[best] = got[i] = 1; F.thz[best] = pf[i]; F.tamp[best] = pm[i]; }
+    }
+    for (k = 0; k < TD_PARTIALS; k++) if (!used[k]) F.tamp[k] = 0;
+    for (i = 0; i < n; i++) if (!got[i]) {         /* a new partial: a sine that has gone quiet, or with a long SLIDE any free one, gliding there */
+        int best = -1;
+        float q = glide ? 9.0f : 0.004f;
+        for (k = 0; k < TD_PARTIALS; k++) if (!used[k] && F.amp[k] < q) { q = F.amp[k]; best = k; }
+        if (best < 0) continue;
+        used[best] = 1; F.thz[best] = pf[i]; F.tamp[best] = pm[i];
+        if (F.amp[best] < 0.004f && !(glide && F.hz[best] > 0)) F.hz[best] = pf[i];
+    }
+    for (k = 0, top = 1e9f; k < n; k++) if (pm[k] > 0.2f * pm[0] && pf[k] < top) top = pf[k];
+    if (n) F.f0 = F.f0 > 0 ? F.f0 + 0.3f * (top - F.f0) : top;
 }
 static void spectra(float *io, int h)
 {
-    const float mix = U(P_SMIX), slide = V[P_SSLIDE] >= 127 ? 0.0f : 0.5f * ex2(-7.0f * U(P_SSLIDE)), tr = ex2(V[P_SSHIFT] / 12.0f);
-    const int focus = 1 + (int)(U(P_SFOCUS) * 15.0f);
-    float L[HALF], R[HALF];
-    int i, k, n;
-    for (i = 0; i < h; i++) { F.hist[F.at] = 0.5f * (io[2 * i] + io[2 * i + 1]); F.at = (F.at + 1) & (FN - 1); }
-    if (mix <= 0) { for (k = 0; k < TD_PARTIALS; k++) { F.amp[k] *= 0.9f; S.view.part_amp[k] = F.amp[k]; } return; }
-    if (F.stage == 0) { for (i = 0; i < FN; i++) { F.re[i] = F.hist[(F.at + i) & (FN - 1)] * (0.5f - 0.5f * sine[(2 * i + 256) & 1023]); F.im[i] = 0; } F.stage = 1; }
-    else if (F.stage == 1) { fft(F.re, F.im); F.stage = 2; }    /* (its parts in different blocks: no block pays for all) */
-    else {
-        float m[FN / 2];
-        for (i = 0; i < FN / 2; i++) m[i] = F.re[i] * F.re[i] + F.im[i] * F.im[i];
-        for (n = 0; n < TD_PARTIALS; n++) {
-            int best = 0; float bm = 1e-5f, a, b, c, off;
-            if (n < focus) for (i = 2; i < FN / 2 - 2; i++) if (m[i] > bm && m[i] >= m[i - 1] && m[i] >= m[i + 1]) { bm = m[i]; best = i; }
-            if (!best) { F.tamp[n] = 0; continue; }
-            a = rootf(m[best - 1]); b = rootf(m[best]); c = rootf(m[best + 1]); off = 0.5f * (a - c) / (a - 2 * b + c - 1e-9f);
-            F.thz[n] = ((float)best + clampf(off, -0.5f, 0.5f)) * HR / FN; F.tamp[n] = b * (4.0f / FN);
-            for (i = best - 2; i <= best + 2; i++) m[i] = 0;
+    const float mix = U(P_SMIX), slide = V[P_SSLIDE] >= 127 ? 0.0f : 0.6f * ex2(-7.0f * U(P_SSLIDE)), tr = ex2(V[P_SSHIFT] / 12.0f);
+    const float warp = clampf(B(P_SWARP) + U(P_HUE) * 0.9f * (absf(S.hand[1] - S.hand[0]) - 0.5f), -1, 1) * 0.7f, ih = 1.0f / (float)h;
+    const int focus = 1 + (int)(U(P_SFOCUS) * (float)(TD_PARTIALS - 1));
+    float L[HALF], R[HALF], air[HALF], pw = 0, mk = 0, loud, breath;
+    int i, k;
+    for (i = 0; i < h; i++) { F.hist[F.at] = (int16_t)(clampf(0.5f * (io[2 * i] + io[2 * i + 1]), -3.9f, 3.9f) * 8192.0f); F.at = (F.at + 1) & (FN - 1); }
+    if (mix <= 0) { for (k = 0; k < TD_PARTIALS; k++) { F.amp[k] *= 0.9f; S.view.part_amp[k] = F.amp[k]; } F.stage = 0; return; }
+    if (F.stage == 0) {                            /* a look takes seven blocks: none pays for all of it */
+        int j = 0, bit;
+        for (i = 0; i < FN; i++) {                 /* the window, straight into the order the FFT wants */
+            F.re[j] = (float)F.hist[(F.at + i) & (FN - 1)] * (1.0f / 8192.0f) * (0.5f - 0.5f * sine[(i + 256) & 1023]); F.im[j] = 0;
+            for (bit = FN >> 1; j & bit; bit >>= 1) j ^= bit;
+            j ^= bit;
         }
-        for (n = 1; n < focus; n++) for (k = n; k > 0 && F.thz[k] < F.thz[k - 1]; k--) { float t = F.thz[k]; F.thz[k] = F.thz[k - 1]; F.thz[k - 1] = t; t = F.tamp[k]; F.tamp[k] = F.tamp[k - 1]; F.tamp[k - 1] = t; }
-        F.stage = 0;
-    }
-    for (i = 0; i < h; i++) L[i] = R[i] = 0;
+        F.stage = 1;
+    } else if (F.stage <= 5) { fft_pass(F.re, F.im, 1 << (2 * F.stage - 1)); fft_pass(F.re, F.im, 2 << (2 * F.stage - 1)); F.stage++; }
+    else { partials(focus, V[P_SSLIDE] > 80); F.stage = 0; }
+    for (i = 0; i < h; i++) { float x = 0.5f * (io[2 * i] + io[2 * i + 1]); F.air += 0.55f * (x - F.air); air[i] = x - F.air; pw += x * x; L[i] = R[i] = 0; }
     for (k = 0; k < TD_PARTIALS; k++) {
-        float odd = (k & 1) ? 1 - maxf(0, B(P_SODD)) : 1 - maxf(0, -B(P_SODD)), a = F.amp[k], da, inc, ph = F.ph[k], pl = (k & 1) ? 0.75f : 0.5f;
+        float r = F.f0 > 1 ? F.hz[k] / F.f0 : 1, even = ((int)(r + 0.5f) & 1) ? 0.0f : 1.0f, odd, a = F.amp[k], to, da, inc, di, ph = F.ph[k], pl = (k & 1) ? 0.85f : 0.4f;
+        odd = even > 0 ? 1 - maxf(0, -B(P_SODD)) : 1 - maxf(0, B(P_SODD));
         if (F.hz[k] <= 0) F.hz[k] = F.thz[k];
         F.hz[k] += (F.thz[k] - F.hz[k]) * slide;
-        da = slide > 0 ? (F.tamp[k] - a) * maxf(slide, 0.02f) / (float)h : 0;
-        inc = F.hz[k] * tr / HR;
-        if (inc > 0.45f) inc = 0.45f, odd = 0;
-        for (i = 0; i < h; i++) { float v; int q; a += da; ph += inc; if (ph >= 1) ph -= 1; q = (int)(ph * 1024.0f); v = sine[q & 1023] * a * odd; L[i] += v * pl; R[i] += v * (1.25f - pl); }
-        F.ph[k] = ph; F.amp[k] = a;
-        S.view.part_hz[k] = F.hz[k] * tr; S.view.part_amp[k] = a * odd;
+        to = F.hz[k] * tr + (F.hz[k] - F.f0) * tr * warp;                    /* the first stays; the rest spread or close up */
+        inc = maxf(0, to) / HR;
+        if (inc > 0.42f || to < 25) { inc = minf(inc, 0.42f); odd = 0; }
+        da = slide > 0 ? (F.tamp[k] * odd - a) * (F.tamp[k] * odd > a ? 0.35f : maxf(0.25f * slide, 0.012f)) * ih : 0;
+        if (F.inc[k] <= 0 || a < 0.0005f) F.inc[k] = inc;
+        di = (inc - F.inc[k]) * ih; inc = F.inc[k];
+        if (a > 0.0001f || da > 0) for (i = 0; i < h; i++) { float v; a += da; inc += di; ph += inc; if (ph >= 1) ph -= 1; v = sine[(int)(ph * 1024.0f) & 1023] * a; L[i] += v * pl; R[i] += v * (1.25f - pl); }
+        else inc += di * (float)h;
+        F.ph[k] = ph; F.amp[k] = a; F.inc[k] = inc;
+        S.view.part_hz[k] = to; S.view.part_amp[k] = a;
     }
-    for (i = 0; i < h; i++) { io[2 * i] += mix * (sat(1.6f * L[i]) - io[2 * i]); io[2 * i + 1] += mix * (sat(1.6f * R[i]) - io[2 * i + 1]); }
+    for (i = 0; i < h; i++) mk += 0.5f * (L[i] * L[i] + R[i] * R[i]);
+    if (slide > 0) { F.pw += (pw - F.pw) * 0.015f; F.mk += (mk - F.mk) * 0.015f; }
+    loud = clampf(rootf((F.pw + 1e-5f) / (F.mk + 1e-5f)), 0.5f, 2.6f); breath = slide > 0 ? 0.5f * mix : 0;
+    for (i = 0; i < h; i++) {
+        io[2 * i] += mix * (sat(loud * L[i]) + breath * air[i] - io[2 * i]);
+        io[2 * i + 1] += mix * (sat(loud * R[i]) + breath * air[i] - io[2 * i + 1]);
+    }
 }
 
 static const uint16_t VL[4] = {2203, 2687, 3169, 3631};

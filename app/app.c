@@ -12,12 +12,12 @@ static int16_t body[TD_BODY_N] __attribute__((section(".pool")));
 static int16_t verb[TD_VERB_N] __attribute__((section(".pool")));
 
 /* ------------------------------------------------------------------ state --- */
-enum { G_LIGHT, G_LAMPS, G_CHAN, G_CCOUT, G_BLE, G_HOST, G_OCT, G_INLEVEL, G_N };
+enum { G_LIGHT, G_LAMPS, G_CHAN, G_CCOUT, G_BLE, G_HOST, G_OCT, G_INLEVEL, G_KEYLT, G_N };
 static const param_t GLOB[G_N] = {
-    {"SCREEN", 0, 1, 0, F_LIST, 0, "DARK\0LIGHT\0"}, {"BUTTONS", 0, 4, 2, F_LIST, 0, "OFF\0LOW\0MID\0HIGH\0FULL\0"},
+    {"SCREEN", 0, 1, 0, F_LIST, 0, "DARK\0LIGHT\0"}, {"LIGHTS", 0, 4, 2, F_LIST, 0, "OFF\0LOW\0MID\0HIGH\0FULL\0"},
     {"CHANNEL", 0, 16, 0, F_LIST, 0, "ALL\0" "1\0" "2\0" "3\0" "4\0" "5\0" "6\0" "7\0" "8\0" "9\0" "10\0" "11\0" "12\0" "13\0" "14\0" "15\0" "16\0"},
     {"KNOB OUT", 0, 1, 1, F_LIST, 0, "OFF\0ON\0"}, {"BT", 0, 2, 1, F_LIST, 0, "OFF\0MIDI\0AUDIO\0"}, {"USB", 0, 1, 0, F_LIST, 0, "DEVICE\0HOST\0"},
-    {"OCTAVE", -2, 2, 0, F_INT, 0, 0}, {"USB IN", 0, 1, 1, F_LIST, 0, "OFF\0ON\0"},
+    {"OCTAVE", -2, 2, 0, F_INT, 0, 0}, {"USB IN", 0, 1, 1, F_LIST, 0, "OFF\0ON\0"}, {"KEYS", 0, 1, 1, F_LIST, 0, "DARK\0LIT\0"},
 };
 static struct { uint32_t magic; int16_t g[G_N], patch; } gs;
 static int16_t P[P_N], eff[P_N];
@@ -75,11 +75,11 @@ typedef struct { const char *name; uint8_t frozen; int16_t v[24]; } factory_t;
 #define END -1
 static const factory_t FACTORY[] = {
     {"FIRST TOUCH", 1, {P_SEED, 1, P_RMIX, 40, P_SIZE, 84, END}},
-    {"WET STONE", 1, {P_SEED, 2, P_WMIX, 92, P_WSHIFT, 9, P_SIZE, 60, P_RMIX, 46, P_DENS, 48, P_TWGAIN, 24, END}},
+    {"WET STONE", 1, {P_SEED, 2, P_WMIX, 92, P_WSHIFT, 9, P_SIZE, 60, P_RMIX, 46, P_DENS, 48, P_TWGAIN, 24, P_WRIP, 84, END}},
     {"SLOW BREATH", 1, {P_SEED, 3, P_SWELL, 50, P_SIZE, 104, P_TWPHASE, 30, P_TWGAIN, -40, P_RMIX, 64, P_TWPAT, 4, END}},
     {"SEED PODS", 1, {P_SEED, 4, P_SIZE, 24, P_SHAPE, 22, P_SCAT, 60, P_DENS, 84, P_RMIX, 50, P_TWPAT, 1, P_TWGAIN, 50, END}},
     {"PULLED GUT", 1, {P_SEED, 5, P_GRIP, 90, P_GIVE, 90, P_TENSION, 20, P_SIZE, 64, P_DRIVE, 34, END}},
-    {"MYCELIUM", 1, {P_SEED, 6, P_SMIX, 74, P_SFOCUS, 70, P_SSLIDE, 90, P_SSHIFT, 12, P_RMIX, 70, P_SIZE, 90, END}},
+    {"MYCELIUM", 1, {P_SEED, 6, P_SMIX, 74, P_SFOCUS, 70, P_SSLIDE, 90, P_SSHIFT, 12, P_RMIX, 70, P_SIZE, 90, P_SWARP, 14, END}},
     {"VOWEL ROOT", 1, {P_SEED, 1, P_VMIX, 100, P_VDECAY, 60, P_VFORM, 10, P_RMIX, 36, P_DENS, 80, END}},
     {"PLAIN SAW", 1, {P_SEED, 9, P_GATE, 1, P_ATK, 12, P_REL, 62, P_SCAT, 6, P_DETUNE, 14, P_SIZE, 78, P_DENS, 84, P_SPREAD, 70, P_RMIX, 34, END}},
     {"LIVE CLAY", 0, {P_DECAY, 70, P_RMIX, 30, P_DRY, 64, P_SIZE, 70, END}},
@@ -288,23 +288,23 @@ void app_panic(void) { seq_start(0); td_panic(); }
 enum { PG_CLAY, PG_TOUCH, PG_GRAIN, PG_LOOPS, PG_TWINE, PG_PATH, PG_WATER, PG_VOICE, PG_SPEC, PG_SPACE, PG_SEQ, PG_SET, PG_N };
 typedef struct { const char *name; int8_t btn; uint8_t rows; int16_t it[4][4]; } page_t;
 static const page_t PAGE[PG_N] = {
-    {"CLAY", B_HOME, 4, {{P_HANDL, P_HANDR, P_GRIP, P_GIVE}, {P_TENSION, P_SIZE, P_PITCH, P_TOUCH}, {P_FLOW, P_DECAY, P_FEED, P_INGAIN}, {P_TIME, P_SEED, P_DRY, P_LEVEL}}},
+    {"CLAY", B_HOME, 4, {{P_HANDL, P_HANDR, P_HUE, P_PITCH}, {P_GRIP, P_GIVE, P_TENSION, P_SIZE}, {P_FLOW, P_DECAY, P_FEED, P_INGAIN}, {P_TIME, P_SEED, P_DRY, P_LEVEL}}},
     {"TOUCH", B_HOME, 2, {{P_FLUTTER, P_SWELL, P_BITE, P_RATTLE}, {P_GROWL, P_TOUCH, P_KEYMODE, NO}}},
     {"GRAIN", B_ENV, 3, {{P_SIZE, P_DENS, P_SHAPE, P_SCAT}, {P_SPREAD, P_DETUNE, P_REV, P_PITCH}, {P_GATE, P_ATK, P_REL, P_KEYMODE}}},
     {"LOOPS", B_EDIT, 2, {{LOOPP(0), LOOPP(1), LOOPP(2), LOOPP(3)}, {LOOPP(4), LOOPP(5), NO, NO}}},
     {"TWINE", B_LFO, 1, {{P_TWPHASE, P_TWGAIN, P_TWPOS, P_TWPAT}}},
     {"PATH", B_ARP, 2, {{P_X, P_Y, P_PATHAMT, P_FRICT}, {P_PATHRATE, NO, NO, NO}}},
-    {"WATER", B_FX, 2, {{P_WMIX, P_WDEPTH, P_WSHIFT, P_WBEND}, {P_WSIZE, P_WSPREAD, NO, NO}}},
+    {"WATER", B_FX, 2, {{P_WMIX, P_WDEPTH, P_WRIP, P_WSHIFT}, {P_WBEND, P_WSIZE, P_WSPREAD, NO}}},
     {"VOCKEYS", B_FX, 1, {{P_VMIX, P_VDECAY, P_VFORM, P_VCARR}}},
-    {"SPECTRA", B_FX, 2, {{P_SMIX, P_SFOCUS, P_SSLIDE, P_SSHIFT}, {P_SODD, NO, NO, NO}}},
+    {"SPECTRA", B_FX, 2, {{P_SMIX, P_SFOCUS, P_SSLIDE, P_SWARP}, {P_SSHIFT, P_SODD, NO, NO}}},
     {"SPACE", B_FX, 2, {{P_RMIX, P_RSIZE, P_RDAMP, P_DRIVE}, {P_TILT, P_LEVEL, P_DRY, NO}}},
     {"SEQ", B_SEQ, 4, {{P_SQMODE, P_SQRATE, P_SQLEN, P_SQGATE}, {STEPP(0), STEPP(1), STEPP(2), STEPP(3)}, {P_SQBRANCH, P_SQSCALE, P_TEMPO, P_SQDEST}, {P_SQADD, P_SQSHAPE, P_SQXOR, P_SQAND}}},
-    {"SETTINGS", B_GLO, 2, {{GL(G_LIGHT), GL(G_LAMPS), GL(G_BLE), GL(G_HOST)}, {GL(G_CHAN), GL(G_CCOUT), GL(G_OCT), GL(G_INLEVEL)}}},
+    {"SETTINGS", B_GLO, 3, {{GL(G_LIGHT), GL(G_LAMPS), GL(G_BLE), GL(G_HOST)}, {GL(G_KEYLT), GL(G_INLEVEL), GL(G_CHAN), GL(G_CCOUT)}, {GL(G_OCT), NO, NO, NO}}},
 };
 static const param_t STEPQ[4] = {{"NOTE", -14, 28, 0, F_INT, 0, 0}, {"BITS", 0, 255, 0, F_BITS, 0, 0}, {"CORD A", 0, 16, 0, F_INT, 0, 0}, {"CORD B", 0, 16, 0, F_INT, 0, 0}};
 static struct {
     int page, row, loop, step, pick, picking;
-    uint32_t btn, keys, sel_t, rec_t, msg_until, turned[4], drawn, mode_keys; uint8_t note[NKEYS], km[NKEYS]; uint8_t rec_used, save_used, seq_used, sel_was;
+    uint32_t btn, keys, sel_t, rec_t, msg_until, turned[4], drawn, mode_keys; uint8_t note[NKEYS], km[NKEYS]; uint8_t rec_used, rec_hold, save_used, seq_used, sel_was;
     char msg[2][20];
 } ui;
 
@@ -316,6 +316,20 @@ static const param_t *item(int it, int *v)
     else if (it >= 1000) { *v = gs.g[it - 1000]; return &GLOB[it - 1000]; }
     *v = P[it];
     return &PARAM[it];
+}
+/* REC tapped: SOUND goes into the body, until it is tapped again. REC held: what the KNOBS do is recorded, and loops */
+static int snd_wait;                              /* asked to record, and nothing to hear yet: the body is not washed away for silence */
+static void sound_rec(int on)
+{
+    if (!on) { snd_wait = 0; td_freeze(1); app_say("SOUND", "KEPT"); }
+    else if (td_view()->in_peak > 0.004f || P[P_FEED]) { snd_wait = 0; td_freeze(0); app_say("SOUND", "RECORDING"); }
+    else { snd_wait = 1; app_say("SOUND", "WAITING"); }
+    mark();
+}
+static void knobs_done(void)
+{
+    uint32_t f = plat_lock(); mo_stop(P); plat_unlock(f);
+    ui.rec_hold = 0; app_say("KNOBS", mo_count() ? "LOOPING" : "NOTHING MOVED"); mark();
 }
 static int item_param(int it) { return it < 0 || it >= 3000 ? -1 : it >= 2000 ? P_L0 + 6 * ui.loop + it - 2000 : it >= 1000 ? -1 : it; }
 
@@ -368,14 +382,15 @@ static void knob(int k, int e)
     char t[20];
     ui.turned[k] = now;
     if (!p) return;
-    if (ui.btn >> B_REC & 1u) { ui.rec_used = 1; if (i >= 0) { mo_clear(i); app_say("MOTION OFF", p->name); mark(); } return; }   /* REC held: this knob's motion goes */
+    if (ui.btn >> B_SAVE & 1u) { ui.save_used = 1; if (i >= 0) { mo_clear(i); app_say("KNOB STILL", p->name); mark(); } return; }   /* SAVE held: this knob's motion goes */
+    if (ui.btn >> B_REC & 1u) { ui.rec_used = ui.rec_hold = 1; mo_rec = 1; }        /* REC held: this knob's movement is recorded */
     range = p->hi - p->lo;
     s = range <= 24 || p->fmt == F_SEMI ? 1 : dt < 35u ? 6 : dt < 80u ? 3 : 1;
     v = clamp(v + e * s, p->lo, p->hi);
     if (it >= 3000) { step_t *q = &STEP[ui.step]; it -= 3000; if (it == 0) q->note = (int8_t)v; else if (it == 1) q->byte = (uint8_t)v; else if (it == 2) q->a = (uint8_t)v; else q->b = (uint8_t)v; }
     else if (i < 0) { gs.g[it - 1000] = (int16_t)v; glob_apply(it - 1000); }
     else {
-        if (mo_rec && !mo_touch(i, P[i])) app_say("MOTION", "FULL");
+        if (mo_rec && !mo_touch(i, P[i])) app_say("KNOBS", "TEN AT MOST");
         P[i] = (int16_t)v;
         if (i == P_SEED) { td_seed_begin(v); if (v) td_freeze(1); }   /* held still, or the silence coming in would wash it away */
         knob_out(i);
@@ -406,6 +421,7 @@ static void key_event(uint32_t k, int down, int vel, float pr)
         if (k < 20) {                             /* four keys a gesture, each deeper than the last; leaning adds */
             i = (int)k / 4;
             extra[P_FLUTTER + i] = down < 0 ? 0 : 127.0f * td_min(1, 0.25f + 0.17f * (float)(k & 3u) + 0.5f * pr);
+            if (down > 0 && (ui.btn >> B_REC & 1u)) { ui.rec_used = ui.rec_hold = 1; mo_rec = 1; }
             if (mo_rec && down > 0) mo_touch(P_FLUTTER + i, P[P_FLUTTER + i]);
             td_gesture(i, extra[P_FLUTTER + i] / 127.0f);
         } else if (k < 24) { if (down > 0) td_push(k == 20 ? -2.5f : k == 23 ? 2.5f : 0, k == 21 ? 2.5f : k == 22 ? -2.5f : 0); }
@@ -442,19 +458,20 @@ static void input(void)
     }
     ui.keys = keys;
     for (k = 0; k < NB; k++) if (hit >> k & 1u) switch (k) {
-        case B_SEL: ui.sel_t = now; ui.sel_was = (uint8_t)td_frozen(); td_freeze(!ui.sel_was); mark(); break;
+        case B_SEL: ui.sel_t = now; ui.sel_was = (uint8_t)td_frozen(); snd_wait = 0; td_freeze(!ui.sel_was); mark(); break;
         case B_PLAY: { uint32_t f; if (!P[P_SQMODE]) { P[P_SQMODE] = 1; app_say("SEQ", "STEP"); } f = plat_lock(); seq_start(!Q_.playing); Q_.clocked = 0; plat_unlock(f); break; }
-        case B_REC: ui.rec_t = now; ui.rec_used = 0; if (btn >> B_SAVE & 1u) { ui.save_used = ui.rec_used = 1; mo_clear_all(); app_say("ALL MOTION", "OFF"); mark(); } break;
-        case B_SAVE: ui.save_used = 0; if (btn >> B_REC & 1u) { ui.save_used = ui.rec_used = 1; mo_clear_all(); app_say("ALL MOTION", "OFF"); mark(); } break;
+        case B_REC: ui.rec_t = now; ui.rec_used = 0; if (btn >> B_SAVE & 1u) { ui.save_used = ui.rec_used = 1; mo_clear_all(); app_say("ALL KNOBS", "STILL"); mark(); } break;
+        case B_SAVE: ui.save_used = 0; if (btn >> B_REC & 1u) { ui.save_used = ui.rec_used = 1; mo_clear_all(); app_say("ALL KNOBS", "STILL"); mark(); } break;
         case B_SEQ: ui.seq_used = 0; break;
         case B_OCTDN: case B_OCTUP: { char t[6]; gs.g[G_OCT] = (int16_t)clamp(gs.g[G_OCT] + (k == B_OCTUP ? 1 : -1), -2, 2); num(t, gs.g[G_OCT]); app_say("OCTAVE", t); mark(); break; }
         default: page_button((int)k); break;
     }
     if (up >> B_SEL & 1u && now - ui.sel_t > 400u) td_freeze(ui.sel_was);          /* held: only while held */
     if (up >> B_SEQ & 1u && !ui.seq_used) page_button(B_SEQ);
-    if (up >> B_REC & 1u && !ui.rec_used) {
-        if (mo_rec) { uint32_t f = plat_lock(); mo_stop(P); plat_unlock(f); app_say("MOTION", mo_count() ? "LOOPING" : "NONE"); mark(); }
-        else { mo_rec = 1; app_say("MOTION", "MOVE SOMETHING"); }
+    if ((btn >> B_REC & 1u) && !ui.rec_used && !mo_rec && now - ui.rec_t > 500u) { ui.rec_used = 1; mo_rec = 1; app_say("KNOBS", "MOVE THEM"); }   /* held: both hands free */
+    if (up >> B_REC & 1u) {
+        if (ui.rec_hold || (mo_rec && !ui.rec_used)) knobs_done();
+        else if (!ui.rec_used) sound_rec(td_frozen() && !snd_wait);
     }
     if (up >> B_SAVE & 1u && !ui.save_used) app_say(patch_save(gs.patch) ? "KEPT" : "NOT KEPT", pname);
     for (k = 0; k < 4; k++) if ((e = plat_enc(EN_K1 + (int)k)) != 0) knob((int)k, e);
@@ -469,14 +486,23 @@ static void input(void)
     if (want_patch >= 0) { k = (uint32_t)want_patch; want_patch = -1; patch_load((int)k); app_say(pname, ""); }
     lit = btn | 1u << PAGE[ui.page].btn;
     if (td_frozen()) lit |= 1u << B_SEL;
-    if (mo_rec && (now >> 8 & 1u)) lit |= 1u << B_REC;
+    if (mo_rec ? now >> 7 & 1u : snd_wait ? now >> 9 & 1u : !td_frozen()) lit |= 1u << B_REC;      /* steady: sound goes in. Fast: knobs. Slow: waiting for a sound */
     if (Q_.playing) lit |= LED_PLAY_GREEN;
     dim = gs.g[G_LAMPS] ? (1u << NB) - 1u : 0;
     { static const uint16_t NS[5] = {0, 600, 1400, 2600, 4000}; static int was = -1; if (was != gs.g[G_LAMPS]) { was = gs.g[G_LAMPS]; plat_dim_ns(was ? NS[was] : 0); } }
-    k = keys;
-    if (ui.page == PG_SEQ || (btn >> B_SEQ & 1u)) { static const uint8_t WK[16] = PLAT_WHITE_KEYS; uint32_t dk = 0; for (e = 0; e < 16; e++) { if (STEP[e].on) dk |= 1u << WK[e]; if (Q_.playing && e == Q_.pos) k |= 1u << WK[e]; } plat_lights(lit, k, dim, dk, gs.g[G_LAMPS] ? 2 : 0); }
-    else plat_lights(lit, k, dim, 0, gs.g[G_LAMPS] ? 2 : 0);
-    plat_lights_mid(mo_count() && !mo_rec ? 1u << B_REC : 0u, 0);
+    {                                             /* the keys: all glow; brighter ones are the map: the Cs, the steps, the groups, or where the loops are */
+        static const uint8_t WK[16] = PLAT_WHITE_KEYS;
+        const int on = gs.g[G_KEYLT] && gs.g[G_LAMPS], seq = ui.page == PG_SEQ || (btn >> B_SEQ & 1u);
+        uint32_t mid = 0;
+        k = keys;
+        if (seq) for (e = 0; e < 16; e++) { if (STEP[e].on) mid |= 1u << WK[e]; if (Q_.playing && e == Q_.pos) k |= 1u << WK[e]; }
+        else if (!on) mid = 0;
+        else if (P[P_KEYMODE] == KM_CELLS) for (e = 0; e < TD_LOOPS; e++) { if (td_view()->loop_gain[e] > 0.01f) mid |= 1u << clamp((int)(td_view()->loop_u[e] * (float)NKEYS), 0, NKEYS - 1); }
+        else if (P[P_KEYMODE] == KM_GESTURE) mid = 1u | 1u << 4 | 1u << 8 | 1u << 12 | 1u << 16 | 1u << 20 | 1u << 24;
+        else mid = 1u << 7 | 1u << 19;
+        plat_lights(lit, k, dim, on ? (1u << NKEYS) - 1u : 0u, gs.g[G_LAMPS] ? 2 : 0);
+        plat_lights_mid(mo_count() && !mo_rec && td_frozen() ? 1u << B_REC : 0u, mid);
+    }
 }
 void app_input_only(void) { input(); }
 
@@ -524,6 +550,7 @@ void app_frame(void)
     input();
     td_seed_step();
     bt_poll();
+    if (snd_wait && td_view()->in_peak > 0.004f) sound_rec(1);
     if (plat_usb_lost()) { uint32_t f = plat_lock(); td_notes_off(); plat_unlock(f); }
     switch (plat_usb_host_msg()) {
     case USBH_MSG_AUDIO: app_say("USB", "SOUND IN"); break;
@@ -548,6 +575,8 @@ words:
     if (W("page")) *got = ui.page;
     else if (W("row")) *got = ui.row;
     else if (W("motion")) *got = mo_count();
+    else if (W("waiting")) *got = snd_wait;
+    else if (W("knobs")) *got = mo_rec;
     else if (W("frozen")) *got = td_frozen();
     else if (W("slot")) *got = gs.patch;
     else if (W("light")) *got = gs.g[G_LIGHT];

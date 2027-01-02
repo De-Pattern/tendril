@@ -2,26 +2,42 @@
 wait 1200
 expect frozen 1
 expect motion 0
-tap REC
-turn K3 6
+# REC held and a knob moved: that movement loops when REC is let go
+press REC
+turn K3 -6
 wait 300
 turn K3 6
 wait 300
 turn K3 -6
 wait 300
-turn K4 5
+release REC
+wait 200
+expect motion 1
+expect frozen 1
+expect p101 84
+# REC held alone: both hands free, a tap ends it
+press REC
+wait 700
+release REC
+wait 100
+expect knobs 1
+turn K1 9
+wait 300
+turn K2 -9
 wait 300
 tap REC
-wait 200
-expect motion 2
-expect p2 52
+wait 100
+expect knobs 0
+expect motion 3
+expect frozen 1
 shot mo.png
-# one cleared: REC held, its knob turned
-press REC
+leds
+# one stopped: SAVE held, its knob turned
+press SAVE
 turn K3 1
-release REC
+release SAVE
 wait 60
-expect motion 1
+expect motion 2
 # both buttons: all of it
 press REC
 press SAVE
@@ -29,6 +45,18 @@ release SAVE
 release REC
 wait 60
 expect motion 0
+# REC tapped is sound: with none coming in it waits, and the body is kept
+tap REC
+wait 200
+expect waiting 1
+expect frozen 1
+expect knobs 0
+shot rec-wait.png
+leds
+tap REC
+wait 100
+expect waiting 0
+expect frozen 1
 # kept in a patch of its own, found again after another patch and after a restart
 turn K1 7
 wait 60

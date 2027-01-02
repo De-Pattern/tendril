@@ -33,6 +33,15 @@ int main(void) {
     fresh(); run(600, 0.5f); td_freeze(1); p[P_GRIP] = 100; { float j = 0, d = 0; for (int k = 0; k < 300; k++) { p[P_HANDL] = 64 + (int)(50 * sin(k * 0.25)); p[P_HANDR] = 64 - (int)(50 * sin(k * 0.31)); s = run(2, 0); if (s.jump > j) j = s.jump; for (int i = 0; i < TD_NODES; i++) d = fmaxf(d, fabsf(td_view()->node[i])); } CHECK(j < 0.2f && d > 0.05f, "kneaded hard: fibre moves %.2f, largest step %.3f", d, j); }
     { float d = 0; p[P_GIVE] = 0; run(600, 0); for (int i = 0; i < TD_NODES; i++) d = fmaxf(d, fabsf(td_view()->node[i])); CHECK(d < 0.02f, "GIVE 0 springs back (%.4f left)", d); }
     { float d = 0; p[P_GIVE] = 127; p[P_HANDL] = 20; run(100, 0); p[P_HANDL] = 60; run(600, 0); for (int i = 0; i < TD_NODES; i++) d = fmaxf(d, fabsf(td_view()->node[i])); CHECK(d > 0.05f, "GIVE full stays bent (%.3f)", d); }
+    /* the hands: time and spectra, never pitch */
+    { float hz[2] = {0}, lev[2], bright[3]; static const int HL[3] = {60, 32, 4}, HR_[3] = {68, 96, 124};
+      for (int mv = 0; mv < 2; mv++) { static float rec[200 * 256]; int at = 0; fresh(); td_freeze(1); td_seed_begin(7); while (td_seed_step()) ; p[P_DETUNE] = 0; for (int i = 0; i < 4; i++) { p[P_L0 + 6 * i + PL_PITCH] = 0; p[P_L0 + 6 * i + PL_LEVEL] = i ? 0 : 100; } p[P_RMIX] = 0; p[P_SIZE] = 100; p[P_GRIP] = 110; run(200, 0);
+        for (int k = 0; k < 200; k++) { if (mv) { p[P_HANDL] = 40 + (int)(36 * sin(k * 0.05)); p[P_HANDR] = 88 - (int)(36 * sin(k * 0.037)); } run(1, 0); for (int i = 0; i < 256; i++) rec[at++] = out[2 * i]; }
+        double top = 0, e = 0, all = 0; for (int i = 0; i < at; i++) e += rec[i] * rec[i]; lev[mv] = (float)sqrt(e / at);
+        for (float f = 120; f < 560; f += 1) { double c = 0, z = 0; for (int i = 0; i < at; i += 8) { double w = (0.5 - 0.5 * cos(6.283185307 * i / at)) * rec[i], t = 6.283185307 * f * i / 44100; c += w * cos(t); z += w * sin(t); } c = c * c + z * z; top += c * f; all += c; } hz[mv] = (float)(top / all); }
+      CHECK(fabsf(hz[0] - 261.6f) < 4 && fabsf(hz[1] / hz[0] - 1) < 0.02f && lev[1] > 0.25f * lev[0], "hands moving: the note stays (centred on %.1f Hz still, %.1f kneaded; level %.3f, %.3f)", hz[0], hz[1], lev[0], lev[1]);
+      for (int k = 0; k < 3; k++) { double d = 0, e = 0; fresh(); td_freeze(1); td_seed_begin(9); while (td_seed_step()) ; p[P_HANDL] = HL[k]; p[P_HANDR] = HR_[k]; p[P_RMIX] = 0; run(600, 0); for (int b = 0; b < 600; b++) { float l = out[510]; run(1, 0); for (int i = 0; i < 256; i++) { float x = out[2 * i]; d += (x - l) * (x - l); e += x * x; l = x; } } bright[k] = (float)sqrt(d / e); }
+      CHECK(bright[0] < 0.7f * bright[1] && fabsf(bright[2] / bright[1] - 1) > 0.15f, "hands together, at rest, apart: three colours (%.3f %.3f %.3f)", bright[0], bright[1], bright[2]); }
     /* seeds and effects */
     for (int k = 1; k <= 10; k++) { fresh(); td_freeze(1); td_seed_begin(k); while (td_seed_step()) ; s = run(300, 0); CHECK(s.rms > 0.015 && !s.bad, "seed %s sounds (rms %.3f)", param_word(&PARAM[P_SEED], k), s.rms); }
     static const int FX[4] = {P_WMIX, P_VMIX, P_SMIX, P_RMIX};

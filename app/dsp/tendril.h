@@ -4,8 +4,9 @@
  * same file.
  *
  * The BODY is a mono ring of the last few seconds. Along it lies a FIBRE: TD_NODES masses joined by springs. Two hands
- * hold the fibre and drag it; wherever it is displaced, what the loops read is displaced too, and how fast a hand moves
- * is heard as varispeed. Four LOOPS of their own lengths walk the body as grains, and listen to one another. */
+ * hold the fibre and drag it. That moves two things: TIME (what the loops read, and how fast they pass through it) and
+ * SPECTRA (each place between the hands keeps its own band: apart, they spread the sound thin; together, they pack it).
+ * Never the pitch: that has its own knob. Four LOOPS of their own lengths walk the body as grains, and listen to one another. */
 #pragma once
 #include <stdint.h>
 
@@ -16,8 +17,8 @@
 #define TD_LOOPS 4
 #define TD_GRAINS 24
 #define TD_NOTES 6
-#define TD_PARTIALS 16
-#define TD_VERB_N 12288
+#define TD_PARTIALS 24
+#define TD_VERB_N 11696
 #define TD_PATH 16
 
 /* every parameter is an int16 in min..max (params.h has the table: names, ranges, defaults) */
@@ -45,6 +46,8 @@ enum {
     /* the sequencer (seq.c) */
     P_SQMODE, P_SQRATE, P_SQLEN, P_SQGATE, P_SQBRANCH, P_SQXDIV, P_SQYDIV, P_SQSCALE,
     P_SQADD, P_SQSHAPE, P_SQXOR, P_SQAND, P_SQRANGE, P_SQBASE, P_SQDEST, P_TEMPO,
+    /* added later, so at the end: older patches keep their places */
+    P_HUE, P_WRIP, P_SWARP,
     P_N
 };
 enum { PL_START, PL_LEN, PL_SPEED, PL_LEVEL, PL_PITCH, PL_PAN };

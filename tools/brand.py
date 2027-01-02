@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]; OUT = ROOT / "web/site"; BR = ROOT / "docs/brand"
-INK, EGG, COPPER, COPPER_L, BONE = (20, 19, 21), (236, 229, 216), (226, 160, 110), (190, 108, 58), (239, 235, 227)
+INK, EGG, BLUE, BLUE_L, BONE = (20, 19, 21), (236, 229, 216), (102, 130, 255), (34, 56, 226), (239, 235, 227)
 
 def strand(S=2048):
     """coverage of the strand, cropped to its bounds"""
@@ -20,11 +20,11 @@ def strand(S=2048):
 ST = strand()
 
 def icon(s, dark=True):
-    k = 4 if s < 300 else 2; n = s * k; im = Image.new("RGB", (n, n), INK if dark else BONE); w = int(n * (.72 if s >= 48 else .84)); m = ST.resize((w, int(w * ST.height / ST.width)), Image.LANCZOS); im.paste(COPPER if dark else COPPER_L, ((n - w) // 2, (n - m.height) // 2), m)
+    k = 4 if s < 300 else 2; n = s * k; im = Image.new("RGB", (n, n), INK if dark else BONE); w = int(n * (.72 if s >= 48 else .84)); m = ST.resize((w, int(w * ST.height / ST.width)), Image.LANCZOS); im.paste(BLUE if dark else BLUE_L, ((n - w) // 2, (n - m.height) // 2), m)
     yy, xx = np.mgrid[0:n, 0:n] / (n - 1) * 2 - 1; r = .46; qx, qy = np.maximum(np.abs(xx) - (1 - r), 0), np.maximum(np.abs(yy) - (1 - r), 0); im.putalpha(Image.fromarray((np.clip((r - (qx ** 2.5 + qy ** 2.5) ** .4) * n / 2 + .5, 0, 1) * 255).astype("uint8"))); return im.resize((s, s), Image.LANCZOS)
 
 def symbol(h, dark=True):
-    m = ST.resize((int(h * ST.width / ST.height), h), Image.LANCZOS); im = Image.new("RGBA", m.size, (COPPER if dark else COPPER_L) + (0,)); im.putalpha(m); return im
+    m = ST.resize((int(h * ST.width / ST.height), h), Image.LANCZOS); im = Image.new("RGBA", m.size, (BLUE if dark else BLUE_L) + (0,)); im.putalpha(m); return im
 
 def face(size, name):
     from fontTools.ttLib import TTFont
@@ -35,7 +35,7 @@ def logo(w, dark=True, ground=None, word="Tendril", font="Barlow-400.woff2"):
     W = 2400; f = face(452, font); H = 1180; t = Image.new("L", (W, H), 0); d = ImageDraw.Draw(t); x = (W - sum(f.getlength(c) for c in word) - 6 * (len(word) - 1)) / 2 + 34
     for c in word: d.text((x, 838), c, font=f, fill=255, anchor="ls"); x += f.getlength(c) + 6
     sw = 1990; m = ST.resize((sw, int(sw * .50)), Image.LANCZOS); M = Image.new("L", (W, H), 0); M.paste(m, ((W - sw) // 2, 118)); from PIL import ImageFilter
-    halo = M.filter(ImageFilter.MaxFilter(13)); a = np.asarray(t, float) * (1 - np.asarray(halo, float) / 255); s = np.asarray(M, float); al = np.maximum(a, s); rgb = np.where((s > a)[..., None], np.array(COPPER if dark else COPPER_L), np.array(EGG if dark else (38, 34, 30)))
+    halo = M.filter(ImageFilter.MaxFilter(13)); a = np.asarray(t, float) * (1 - np.asarray(halo, float) / 255); s = np.asarray(M, float); al = np.maximum(a, s); rgb = np.where((s > a)[..., None], np.array(BLUE if dark else BLUE_L), np.array(EGG if dark else (38, 34, 30)))
     im = Image.fromarray(np.dstack([rgb, al]).astype("uint8"), "RGBA")
     if ground: g = Image.new("RGBA", im.size, ground + (255,)); g.alpha_composite(im); im = g
     return im.resize((w, w * H // W), Image.LANCZOS)

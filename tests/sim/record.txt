@@ -1,0 +1,26 @@
+# REC tapped: sound goes into the body from the moment there is some, and a second tap keeps it
+wait 1200
+tap REC
+wait 300
+expect waiting 1
+expect frozen 1
+usb_play tone.wav
+wait 400
+expect waiting 0
+expect frozen 0
+expect motion 0
+shot rec-sound.png
+leds
+tap REC
+wait 100
+expect frozen 1
+shot rec-kept.png
+# the keys light: all of them, or none
+tap GLO
+turn SELECT 1
+turn K1 -1
+wait 100
+leds
+turn K1 1
+wait 100
+leds
