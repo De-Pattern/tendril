@@ -288,7 +288,7 @@ static void loops_step(int n)
         S.view.loop_ph[i] = l->ph;
         S.view.loop_u[i] = clampf(l->place + fibre(S.d, l->place), 0, 1);
         if (rattle > 0) sizei = sizei + (0.014f - sizei) * minf(1.0f, rattle * 1.4f);
-        haste = minf(2.0f, absf(fibre(S.v, l->place)));
+        haste = minf(2.0f, absf(fibre(S.v, l->place))) * (1.0f - U(P_TAPE));
         if (sizei > 0.04f) sizei = maxf(0.04f, sizei / (1.0f + 2.0f * haste));
         period = sizei / over;
         if (haste > 0.15f) l->due = minf(l->due, period);
@@ -363,7 +363,7 @@ TD_HOT static void grain_run(grain_t *g, float *out, int n, float bend, float st
 static void grains_run(float *out, int n)
 {
     float env[4] = {0, 0, 0, 0}, growl = gest(4, P_GROWL), bite = gest(2, P_BITE);
-    const float fm = 1.0f + growl * 0.05f * sn(S.growl_ph * 0.5f), hue = U(P_HUE);
+    const float fm = 1.0f + growl * 0.05f * sn(S.growl_ph * 0.5f), hue = U(P_HUE), tape = U(P_TAPE);
     const float h0 = minf(S.hand[0], S.hand[1]), gap = absf(S.hand[1] - S.hand[0]), igap = 1.0f / maxf(gap, 0.08f), low = smooth(clampf((0.40f - gap) * 3.4f, 0, 1));   /* hands close: everything packed low */
     int i;
     for (i = 0; i < TD_GRAINS; i++) {
@@ -372,10 +372,11 @@ static void grains_run(float *out, int n)
         if (!g->on) continue;
         {
             float age = (float)(S.w >= g->idx ? S.w - g->idx : S.w + S.n - g->idx), u = 1.0f - age / (float)S.n;
-            /* a hand passing under a grain hurries it to its end, so the next, from the new place, is heard: never its pitch */
-            float bend = 1.0f + bite * 0.12f * (1.0f - g->age), v = absf(fibre(S.v, u)), e = strain(u), step, st, m;
+            /* a hand passing under a grain hurries it to its end, so the next, from the new place, is heard: never its pitch. Unless TAPE is up: then the body
+             * is a tape under the hands, and the speed of a pull is heard as speed and pitch */
+            float vel = fibre(S.v, u), bend = 1.0f + tape * clampf(vel * 1.1f, -0.9f, 1.6f) + bite * 0.12f * (1.0f - g->age), v = absf(vel), e = strain(u), step, st, m;
             float rel = clampf((u - h0) * igap, -0.25f, 1.25f), most = minf(g->atk, g->rel) * (1.0f / 64.0f);
-            step = g->step * (1.0f + 4.0f * minf(v, 1.5f)); if (step > most) step = maxf(most, g->step);
+            step = g->step * (1.0f + 4.0f * minf(v, 1.5f) * (1.0f - tape)); if (step > most) step = maxf(most, g->step);
             m = hue * clampf((1 - low) * (0.12f + 1.5f * maxf(0, gap - 0.42f)) + low * 0.95f + 0.8f * absf(e) + 0.15f * minf(v, 2.0f), 0, 0.97f);
             st = low > 0.5f ? 2600.0f * ex2(-3.2f * (low - 0.5f) + 1.2f * rel + 1.5f * e) : 170.0f * ex2(5.3f * rel + 1.6f * e);
             st = 2.0f * sn(0.5f * clampf(st, 70.0f, 7600.0f) / TD_RATE);

@@ -44,7 +44,7 @@ static const param_t PARAM[P_N] = {
     {"ADD", 1, 15, 1, F_INT, 0, 0}, {"CURVE", 0, 15, 2, F_LIST, 0, "SINE\0TRI\0RAMP\0SQUARE\0EXP\0DOME\0SINE X2\0SINE X3\0HALF\0GRAY\0MIRROR\0X3\0X5\0STAIRS\0BENT\0AND\0"},
     {"INVERT", 0, 255, 0, F_BITS, 0, 0}, {"MASK", 0, 255, 255, F_BITS, 0, 0}, {"RANGE", 1, 48, 24, F_SEMI, 0, 0}, {"LOWEST", 24, 84, 48, F_NOTE, 0, 0},
     {"BIT TO", 0, 4, 0, F_LIST, 0, "NOTES\0BITE\0FREEZE\0CELLS\0HANDS\0"}, {"TEMPO", 40, 240, 96, F_BPM, 0, 0},
-    {"SPECTRA", 0, 127, 84, F_PCT, 25, 0}, {"RIPPLE", 0, 127, 60, F_PCT, 26, 0}, {"WARP", -64, 63, 0, F_BI, 27, 0},
+    {"SPECTRA", 0, 127, 84, F_PCT, 25, 0}, {"RIPPLE", 0, 127, 60, F_PCT, 26, 0}, {"WARP", -64, 63, 0, F_BI, 27, 0}, {"TAPE", 0, 127, 0, F_PCT, 28, 0},
 };
 #undef LP
 static inline const char *param_word(const param_t *p, int v) { const char *s = p->list; while (v-- > 0) { while (*s) s++; s++; } return s; }

@@ -47,7 +47,7 @@ enum {
     P_SQMODE, P_SQRATE, P_SQLEN, P_SQGATE, P_SQBRANCH, P_SQXDIV, P_SQYDIV, P_SQSCALE,
     P_SQADD, P_SQSHAPE, P_SQXOR, P_SQAND, P_SQRANGE, P_SQBASE, P_SQDEST, P_TEMPO,
     /* added later, so at the end: older patches keep their places */
-    P_HUE, P_WRIP, P_SWARP,
+    P_HUE, P_WRIP, P_SWARP, P_TAPE,
     P_N
 };
 enum { PL_START, PL_LEN, PL_SPEED, PL_LEVEL, PL_PITCH, PL_PAN };

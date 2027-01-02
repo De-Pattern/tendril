@@ -8,6 +8,7 @@
 static inline float td_max(float a, float b) { return a > b ? a : b; }
 static inline float td_min(float a, float b) { return a < b ? a : b; }
 #define REC_MAGIC 0x54445231u             /* "TDR1" */
+#define P_ROOM 128                        /* places for parameters in a kept patch: more than there are, so a later version still reads it */
 static int16_t body[TD_BODY_N] __attribute__((section(".pool")));
 static int16_t verb[TD_VERB_N] __attribute__((section(".pool")));
 
@@ -25,11 +26,11 @@ static char pname[13];
 typedef struct {
     uint32_t magic; uint16_t ver, nparam;
     char name[12]; uint8_t frozen, npath, rsv[2];
-    int16_t p[P_N + (P_N & 1)];
+    int16_t p[P_ROOM];
     step_t step[16]; uint8_t path[TD_PATH][2];
     lane_t lane[ML_LANES];
 } patch_t;
-typedef char patch_fits[sizeof(patch_t) <= PLAT_STORE_MAX ? 1 : -1];
+typedef char patch_fits[sizeof(patch_t) <= PLAT_STORE_MAX && P_N <= P_ROOM ? 1 : -1];
 static patch_t pbuf;
 static uint8_t path[TD_PATH][2]; static int npath;
 static float extra[P_N], hand_ofs[2];
@@ -98,7 +99,7 @@ static void patch_pack(patch_t *b)
     b->magic = REC_MAGIC; b->ver = 1; b->nparam = P_N;
     for (i = 0; i < 12; i++) b->name[i] = pname[i];
     b->frozen = (uint8_t)td_frozen(); b->npath = (uint8_t)npath; b->rsv[0] = b->rsv[1] = 0;
-    b->p[P_N + (P_N & 1) - 1] = 0;
+    for (i = P_N; i < P_ROOM; i++) b->p[i] = 0;
     for (i = 0; i < P_N; i++) b->p[i] = P[i];
     for (i = 0; i < 16; i++) { b->step[i] = STEP[i]; b->path[i][0] = path[i][0]; b->path[i][1] = path[i][1]; }
     for (i = 0; i < ML_LANES; i++) b->lane[i] = LANE[i];
@@ -288,7 +289,7 @@ void app_panic(void) { seq_start(0); td_panic(); }
 enum { PG_CLAY, PG_TOUCH, PG_GRAIN, PG_LOOPS, PG_TWINE, PG_PATH, PG_WATER, PG_VOICE, PG_SPEC, PG_SPACE, PG_SEQ, PG_SET, PG_N };
 typedef struct { const char *name; int8_t btn; uint8_t rows; int16_t it[4][4]; } page_t;
 static const page_t PAGE[PG_N] = {
-    {"CLAY", B_HOME, 4, {{P_HANDL, P_HANDR, P_HUE, P_PITCH}, {P_GRIP, P_GIVE, P_TENSION, P_SIZE}, {P_FLOW, P_DECAY, P_FEED, P_INGAIN}, {P_TIME, P_SEED, P_DRY, P_LEVEL}}},
+    {"CLAY", B_HOME, 4, {{P_HANDL, P_HANDR, P_HUE, P_PITCH}, {P_GRIP, P_GIVE, P_TENSION, P_TAPE}, {P_FLOW, P_DECAY, P_FEED, P_INGAIN}, {P_TIME, P_SEED, P_DRY, P_LEVEL}}},
     {"TOUCH", B_HOME, 2, {{P_FLUTTER, P_SWELL, P_BITE, P_RATTLE}, {P_GROWL, P_TOUCH, P_KEYMODE, NO}}},
     {"GRAIN", B_ENV, 3, {{P_SIZE, P_DENS, P_SHAPE, P_SCAT}, {P_SPREAD, P_DETUNE, P_REV, P_PITCH}, {P_GATE, P_ATK, P_REL, P_KEYMODE}}},
     {"LOOPS", B_EDIT, 2, {{LOOPP(0), LOOPP(1), LOOPP(2), LOOPP(3)}, {LOOPP(4), LOOPP(5), NO, NO}}},

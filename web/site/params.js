@@ -104,5 +104,6 @@ export const PARAMS = [
   {"n":"SPECTRA","lo":0,"hi":127,"def":84,"fmt":0,"cc":25},
   {"n":"RIPPLE","lo":0,"hi":127,"def":60,"fmt":0,"cc":26},
   {"n":"WARP","lo":-64,"hi":63,"def":0,"fmt":1,"cc":27},
+  {"n":"TAPE","lo":0,"hi":127,"def":0,"fmt":0,"cc":28},
 ];
-export const ID = {P_HANDL:0,P_L0:12,P_SIZE:36,P_TWPHASE:44,P_X:48,P_FLUTTER:53,P_GATE:58,P_WMIX:62,P_VMIX:68,P_SMIX:72,P_DRIVE:77,P_DRY:82,P_SQMODE:85,P_N:104,P_SEED:10,P_RMIX:79,};
+export const ID = {P_HANDL:0,P_L0:12,P_SIZE:36,P_TWPHASE:44,P_X:48,P_FLUTTER:53,P_GATE:58,P_WMIX:62,P_VMIX:68,P_SMIX:72,P_DRIVE:77,P_DRY:82,P_SQMODE:85,P_N:105,P_SEED:10,P_RMIX:79,P_HUE:101,P_WRIP:102,P_SWARP:103,P_TAPE:104,P_TEMPO:100,};
