@@ -7,10 +7,10 @@ freeze it, let it spring back. Four loops of different lengths read it and pull 
 
 **Status: 0.2 runs on a real FM-1.** It was installed from the stock firmware, replaced by Ligature and installed again, and
 played with no clicks, dropouts or crashes; saved patches stayed after switching off, and sound in worked. Battery life has not
-been measured, and sound from one FM-1 to another has not been tried.
+been measured. Sound from one FM-1 into another works: Ravel, unchanged, on the oldest FM-1, into Tendril.
 
 - **Sound in** over USB from a computer, over Bluetooth from a phone, from a powered USB sound card, **from another FM-1** over a
-  USB-C to USB-C data cable (not yet tried on two FM-1s), or from six seeds
+  USB-C to USB-C data cable (heard working with an unchanged Ravel on the oldest FM-1), or from six seeds
   made in code
 - **Two hands**: LEFT and RIGHT knead time and spectrum, TAPE lets them bend speed and pitch, GIVE decides whether it springs back
 - **Four loops** that change one another's timing, loudness and place, grain by grain

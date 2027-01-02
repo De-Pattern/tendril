@@ -58,3 +58,4 @@ The hatched stems of this morning were not wanted: back to the first strands and
   platform's own descriptors to the host's parser. Stereo 16-bit firmwares are taken (Tendril among them); 4 and 8 channels are not; MIDI-only
   ones send no sound. The stock firmware is said by reviews to send USB audio; its descriptor was not seen.
 - ChoralRoot 0.31 linked two FM-1s by a plain cable on their own batteries, for MIDI. Sound this way has not been tried on two FM-1s: the pages say so until it has.
+- **Heard working, by De-Pattern, 2 January 2027**: one FM-1 into another. The sender was Ravel (bare metal, unchanged) on the oldest version of the FM-1. The notes saying it was untried are gone; it is in fmhub.json.

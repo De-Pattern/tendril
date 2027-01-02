@@ -35,7 +35,7 @@ What it does
 - Built-in sounds and plain oscillator shapes, so it plays with nothing plugged in
 - Tap REC to record sound, hold REC to record and loop knob movements
 - Optional sequencer: joined steps, grids and bit patterns
-- One FM-1 into another: play one through the other over a USB-C to USB-C data cable (try this on two FM-1s before posting)
+- One FM-1 into another: play one through the other over a USB-C to USB-C data cable, with nothing to change on the other one
 - Audio in over USB or Bluetooth, MIDI over USB, TRS and Bluetooth
 - Your phone as an extra controller, in its browser
 - Patches you can save, name and share from a web page
