@@ -28,3 +28,4 @@ The hatched stems of this morning were not wanted: back to the first strands and
 - **Purple** instead of blue, asked for before 0.2 went live: screen, site, logo, icons, film, pictures.
 - **Colour, chosen from eight purples**: a grey purple (SLATE) is the standard; WINE is a setting (COLOUR, GLO row 3). PATH's SEED knob is now ROLL: two knobs had one name.
 - **0.2 published** (pre-release, site, installer, film). CI run 53285928954, free RAM 9068 B. Waiting for the first test on a real FM-1, then The Firmware Hub.
+- **First test on a real FM-1, by De-Pattern, 2 January 2027**: installed from stock; Ligature over it, Tendril again; no clicks, dropouts or crashes; patches kept over power-off; sound in (Bluetooth or USB) worked. 0.2 becomes a full release and goes to The Firmware Hub.

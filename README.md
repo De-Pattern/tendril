@@ -5,8 +5,9 @@
 Granular firmware for the M-VAVE FM-1. Whatever plays into it becomes a cord between two knobs: pull it, knead it,
 freeze it, let it spring back. Four loops of different lengths read it and pull at one another.
 
-**Status: a test build. It has not been run on a real FM-1 yet.** It builds, fits, and passes its tests on a PC and in
-the simulator. Speed, battery life and the Bluetooth link are unknown until someone plays one.
+**Status: 0.2 runs on a real FM-1.** It was installed from the stock firmware, replaced by Ligature and installed again, and
+played with no clicks, dropouts or crashes; saved patches stayed after switching off, and sound in worked. Battery life has not
+been measured, and sound from one FM-1 to another has not been tried.
 
 - **Sound in** over USB from a computer, over Bluetooth from a phone, from a powered USB sound card, or from six seeds
   made in code
