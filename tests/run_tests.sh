@@ -8,3 +8,5 @@ cc -std=gnu11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wal
    -Wno-misleading-indentation -c app/dsp/tendril.c -o build/tendril.o
 cc -std=gnu11 -O1 -g -fsanitize=address,undefined tests/engine_test.c build/tendril.o -o build/engine_test -lm
 ./build/engine_test
+# the pages' list of parameters is made from the same table: it must not fall behind
+${CC:-cc} -w -Iapp tools/params_json.c -o "${TMPDIR:-/tmp}/params_json" -lm && "${TMPDIR:-/tmp}/params_json" | cmp - web/site/params.js || { echo "FAIL  web/site/params.js is old: make it again with tools/params_json.c"; exit 1; }
