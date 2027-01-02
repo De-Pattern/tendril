@@ -270,7 +270,7 @@ static void loops_step(int n)
     for (i = 0; i < 4; i++) {
         float secs = maxf(0.03f, U(P_L0 + 6 * i + PL_LEN) * U(P_L0 + 6 * i + PL_LEN) * (float)S.n * (float)S.dec / TD_RATE), c = 0;
         for (j = 0; j < 4; j++) if (hear[i][j]) c += (float)hear[i][j] * sn(S.l[j].ph - S.l[i].ph);
-        dph[i] = B(P_L0 + 6 * i + PL_SPEED) * 2.0f * dt / (secs * clampf(1.0f + 1.4f * strain(S.l[i].place), 0.35f, 3.0f)) + twp * 0.9f * c * dt;    /* coupled, they pull together or apart */
+        dph[i] = B(P_L0 + 6 * i + PL_SPEED) * 2.0f * dt / (secs * clampf(1.0f + 1.4f * (1.0f - U(P_TAPE)) * strain(S.l[i].place), 0.35f, 3.0f)) + twp * 0.9f * c * dt;    /* coupled, they pull together or apart */
     }
     norm = 1.0f / rootf(1.0f + over * 1.1f);
     for (i = 0; i < 4; i++) {
@@ -363,7 +363,7 @@ TD_HOT static void grain_run(grain_t *g, float *out, int n, float bend, float st
 static void grains_run(float *out, int n)
 {
     float env[4] = {0, 0, 0, 0}, growl = gest(4, P_GROWL), bite = gest(2, P_BITE);
-    const float fm = 1.0f + growl * 0.05f * sn(S.growl_ph * 0.5f), hue = U(P_HUE), tape = U(P_TAPE);
+    const float fm = 1.0f + growl * 0.05f * sn(S.growl_ph * 0.5f), tape = U(P_TAPE), hue = U(P_HUE) * (1.0f - tape);
     const float h0 = minf(S.hand[0], S.hand[1]), gap = absf(S.hand[1] - S.hand[0]), igap = 1.0f / maxf(gap, 0.08f), low = smooth(clampf((0.40f - gap) * 3.4f, 0, 1));   /* hands close: everything packed low */
     int i;
     for (i = 0; i < TD_GRAINS; i++) {
@@ -373,7 +373,7 @@ static void grains_run(float *out, int n)
         {
             float age = (float)(S.w >= g->idx ? S.w - g->idx : S.w + S.n - g->idx), u = 1.0f - age / (float)S.n;
             /* a hand passing under a grain hurries it to its end, so the next, from the new place, is heard: never its pitch. Unless TAPE is up: then the body
-             * is a tape under the hands, and the speed of a pull is heard as speed and pitch */
+             * is a tape under the hands, and the speed of a pull is heard as speed and pitch. At full it is only that, as the first version was: no band, no hurry */
             float vel = fibre(S.v, u), bend = 1.0f + tape * clampf(vel * 1.1f, -0.9f, 1.6f) + bite * 0.12f * (1.0f - g->age), v = absf(vel), e = strain(u), step, st, m;
             float rel = clampf((u - h0) * igap, -0.25f, 1.25f), most = minf(g->atk, g->rel) * (1.0f / 64.0f);
             step = g->step * (1.0f + 4.0f * minf(v, 1.5f) * (1.0f - tape)); if (step > most) step = maxf(most, g->step);
@@ -615,7 +615,7 @@ static void partials(int focus, int glide)
 static void spectra(float *io, int h)
 {
     const float mix = U(P_SMIX), slide = V[P_SSLIDE] >= 127 ? 0.0f : 0.6f * ex2(-7.0f * U(P_SSLIDE)), tr = ex2(V[P_SSHIFT] / 12.0f);
-    const float warp = clampf(B(P_SWARP) + U(P_HUE) * 0.9f * (absf(S.hand[1] - S.hand[0]) - 0.5f), -1, 1) * 0.7f, ih = 1.0f / (float)h;
+    const float warp = clampf(B(P_SWARP) + U(P_HUE) * (1.0f - U(P_TAPE)) * 0.9f * (absf(S.hand[1] - S.hand[0]) - 0.5f), -1, 1) * 0.7f, ih = 1.0f / (float)h;
     const int focus = 1 + (int)(U(P_SFOCUS) * (float)(TD_PARTIALS - 1));
     float L[HALF], R[HALF], air[HALF], pw = 0, mk = 0, loud, breath;
     int i, k;

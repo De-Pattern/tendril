@@ -19,7 +19,7 @@ const SC = [
   [9, 24, 1, "left", "Two hands", "Knobs 1 and 2 knead its time and its spectrum. Turn up Tape and the pitch bends too."],
   [24, 38, 0, "right", "Live clay", "Play into it over USB or Bluetooth. Press SEL and it holds still in your hands."],
   [38, 50, 1, "left", "Four loops", "Each runs in its own time. Each pulls on the others, grain by grain."],
-  [50, 61, 0, "right", "Touch", "Flutter, swell, bite, rattle, smear. The black keys bend it while you hold them."],
+  [50, 61, 0, "right", "Touch", "Flutter, swell, bite, rattle, growl. Lean on a key to go deeper."],
   [61, 72, 1, "left", "Water", "Wet resonators that drift, and bubble as the sound swells."],
   [72, 83, 0, "right", "Vockeys", "The sound speaks through the chord you hold."],
   [83, 92, 1, "left", "Spectra", "Taken apart into tones, and rebuilt."],
@@ -72,10 +72,10 @@ window.FRAME = async (f, url = true) => {
     // a pale wash under the words, so the ink never fights them
     const ww = g.createRadialGradient(tx + 320, 440, 60, tx + 320, 440, 560), pc = li ? "226,220,208" : "21,20,20"; ww.addColorStop(0, `rgba(${pc},.94)`); ww.addColorStop(.55, `rgba(${pc},.78)`); ww.addColorStop(1, `rgba(${pc},0)`); g.globalAlpha = k; g.fillStyle = ww; g.fillRect(tx - 260, 0, 1200, 1000); g.globalAlpha = 1;
     g.fillStyle = ink; const k2 = ease((u - .25) / .9) * o, rise = (1 - ease((u - .25) / .9)) * 26; text(title, tx, 400 + rise, 104, k2, 500, "left", -2.2); wrap(say, 38, 700).forEach((l, n) => text(l, tx + 3, 478 + n * 52 + rise, 38, ease((u - .5 - n * .12) / .9) * o * .78)); g.fillStyle = ink;
-    const mv = (n) => { let m = 0; for (let q = 0; q < 6; q++) m = Math.max(m, Math.abs(cv(n, f - q) - cv(n, Math.max(0, f - q - 1)))); return m > .05; }, K = ease((u - .9) / .8) * o, kn = { 1: [[16, "LEFT"], [17, "RIGHT"], [19, "GIVE"]], 2: [[16, "LEFT"], [17, "RIGHT"]], 3: [[48, "SPEED"], [80, "PULL"], [81, "SHADE"]], 5: [[89, "SHIFT"], [90, "BEND"]], 6: [[95, "FORMANT"]], 7: [[109, "FOCUS"], [112, "BEND"]], 8: [[16, "LEFT"]], 9: [[16, "LEFT"], [17, "RIGHT"]] }[si] || [];
+    const mv = (n) => { let m = 0; for (let q = 0; q < 6; q++) m = Math.max(m, Math.abs(cv(n, f - q) - cv(n, Math.max(0, f - q - 1)))); return m > .05; }, K = ease((u - .9) / .8) * o, kn = { 1: [[16, "LEFT"], [17, "RIGHT"], [28, "TAPE"]], 2: [[16, "LEFT"], [17, "RIGHT"]], 3: [[48, "SPEED"], [80, "PULL"], [81, "SHADE"]], 5: [[89, "SHIFT"], [90, "BEND"]], 6: [[95, "FORMANT"]], 7: [[109, "FOCUS"], [112, "ODD EVEN"]], 8: [[16, "LEFT"]], 9: [[16, "LEFT"], [17, "RIGHT"]] }[si] || [];
     kn.forEach(([n, lb], q) => knob(tx + 46 + q * 150, 700, 34, cv(n, f) / 127, K, ink, hot, lb, mv(n))); const any = si !== 8; if (any) hands(f, tx, 850, 560, K, ink, hot);
     if (si === 2 && u > 7.2) { g.fillStyle = hot; text("HELD", tx + 46 + 2 * 150, 712, 24, ease((u - 7.2) / .3) * o, 600, "left", 3); }
-    if (si === 9) { const on = t > 104.2, rec = t < 106.9; g.fillStyle = rec ? "#c0392b" : hot; if (on) { g.globalAlpha = o * (rec ? .5 + .5 * Math.sin(t * 7) ** 2 : 1); g.beginPath(); g.arc(tx + 46 + 2 * 150, 703, 9, 0, 7); g.fill(); g.globalAlpha = 1; text(rec ? "REC" : "LOOPING", tx + 46 + 2 * 150 + 24, 712, 24, o, 600, "left", 3); } }
+    if (si === 9) { const on = t > 104.2, rec = t < 106.9; g.fillStyle = hot; if (on) { g.globalAlpha = o * (rec ? .5 + .5 * Math.sin(t * 7) ** 2 : 1); g.beginPath(); g.arc(tx + 46 + 2 * 150, 703, 9, 0, 7); g.fill(); g.globalAlpha = 1; text(rec ? "MOVE" : "LOOPING", tx + 46 + 2 * 150 + 24, 712, 24, o, 600, "left", 3); } }
   }
   // from one sheet to the next: the ink soaks outward from the cord, through the fibres of the paper
   const near = SC.slice(1).map((q) => q[0]).find((q) => t < q && q - t < .8); if (near !== undefined) { const into = SC.find((z) => z[0] === near)[2], e = ease(1 - (near - t) / .8) * 1.32 - .1, d = soak.data, off = Math.floor(h(near) * 300);
