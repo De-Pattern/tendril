@@ -1,0 +1,61 @@
+# the save screen, the list of patches, and the buffer cleared
+wait 1500
+shot rec-held.png
+turn K1 6
+wait 100
+tap SAVE
+wait 300
+expect saving 1
+shot save-open.png
+# another button leaves it, and does nothing else
+tap SEL
+wait 100
+expect saving 0
+expect frozen 1
+expect slot 0
+# somewhere else, by another name
+tap SAVE
+wait 100
+turn PRESET 14
+turn K4 1
+turn K3 13
+turn K2 1
+turn K3 15
+turn K2 1
+turn K3 19
+turn K2 1
+turn K3 19
+wait 300
+shot save-name.png
+tap SAVE
+wait 300
+expect saving 0
+expect slot 14
+turn PRESET -2
+wait 120
+shot list.png
+wait 2500
+expect slot 12
+turn PRESET 2
+wait 2500
+expect slot 14
+shot saved.png
+# REC held, SEL pressed
+press REC
+wait 100
+press SEL
+wait 60
+release SEL
+release REC
+wait 500
+expect frozen 0
+expect seed 0
+expect knobs 0
+expect motion 0
+shot cleared.png
+usb_play tone.wav
+wait 1200
+shot rec-going.png
+tap SEL
+wait 200
+expect frozen 1

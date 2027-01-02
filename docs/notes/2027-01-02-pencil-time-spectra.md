@@ -59,3 +59,12 @@ The hatched stems of this morning were not wanted: back to the first strands and
   ones send no sound. The stock firmware is said by reviews to send USB audio; its descriptor was not seen.
 - ChoralRoot 0.31 linked two FM-1s by a plain cable on their own batteries, for MIDI. Sound this way has not been tried on two FM-1s: the pages say so until it has.
 - **Heard working, by De-Pattern, 2 January 2027**: one FM-1 into another. The sender was Ravel (bare metal, unchanged) on the oldest version of the FM-1. The notes saying it was untried are gone; it is in fmhub.json.
+
+## Clearing, saving, and seeing what is recorded (after 0.2)
+
+- Asked for: a way to clear the buffer; a way to save patches; "recording into the buffer is kind of ambiguous".
+- **Clear**: hold REC, press SEL. The render fades out in 14 ms, the main loop wipes the body unheard, and it comes back listening. SEED goes to NONE.
+- **Save**: SAVE opens a list of places with the name to edit; SAVE again keeps it. Before, one tap wrote over the patch at once, and another
+  place needed SAVE and a key, which nobody could guess. Turning PRESETS shows the same list.
+- **Recording**: the CLAY page says HELD, WAITING FOR SOUND or RECORDING with the seconds, and a red line grows from the right over the new part.
+- What SEL and REC do is unchanged; De-Pattern is to be asked first.

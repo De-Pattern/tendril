@@ -43,6 +43,10 @@ int main(void) {
       CHECK(wide[2] > 2.5f * wide[1] && lev[2] > 0.25f * lev[0], "TAPE full: the same hands bend it (spread over %.1f Hz, %.1f without)", wide[2], wide[1]);
       for (int k = 0; k < 3; k++) { double d = 0, e = 0; fresh(); td_freeze(1); td_seed_begin(9); while (td_seed_step()) ; p[P_HANDL] = HL[k]; p[P_HANDR] = HR_[k]; p[P_RMIX] = 0; run(600, 0); for (int b = 0; b < 600; b++) { float l = out[510]; run(1, 0); for (int i = 0; i < 256; i++) { float x = out[2 * i]; d += (x - l) * (x - l); e += x * x; l = x; } } bright[k] = (float)sqrt(d / e); }
       CHECK(bright[0] < 0.7f * bright[1] && fabsf(bright[2] / bright[1] - 1) > 0.15f, "hands together, at rest, apart: three colours (%.3f %.3f %.3f)", bright[0], bright[1], bright[2]); }
+    /* the buffer cleared: no click, silence, and then it takes new sound in */
+    fresh(); td_freeze(1); td_seed_begin(1); while (td_seed_step()) ; p[P_SMIX] = p[P_RMIX] = 60; run(300, 0); { float j0 = run(300, 0).jump; td_clear(); float j = 0; int w = 0; for (int b = 0; b < 60; b++) { s = run(1, 0); if (s.jump > j) j = s.jump; td_clear_step(); w++; } 
+      s = run(200, 0); CHECK(s.peak < 1e-4f && j < 1.3f * j0 + 0.01f, "cleared: silent (%.5f), without a click (step %.3f, %.3f before)", s.peak, j, j0); CHECK(td_frozen(), "cleared: what was held is still held"); }
+    td_freeze(0); run(500, 0.5f); s = run(200, 0.5f); CHECK(s.rms > 0.02 && td_view()->fresh > 0.9f, "then new sound goes in (rms %.3f)", s.rms);
     /* seeds and effects */
     for (int k = 1; k <= 10; k++) { fresh(); td_freeze(1); td_seed_begin(k); while (td_seed_step()) ; s = run(300, 0); CHECK(s.rms > 0.015 && !s.bad, "seed %s sounds (rms %.3f)", param_word(&PARAM[P_SEED], k), s.rms); }
     static const int FX[4] = {P_WMIX, P_VMIX, P_SMIX, P_RMIX};
@@ -80,7 +84,8 @@ int main(void) {
     for (int k = 0; k < 40000; k++) {
         if (rand() % 3 == 0) { int i = rand() % P_N; p[i] = PARAM[i].lo + rand() % (PARAM[i].hi - PARAM[i].lo + 1); }
         int r = rand() % 400; if (r < 20) td_note_on(36 + rand() % 60, 1 + rand() % 127); else if (r < 40) td_note_off(36 + rand() % 60); else if (r == 41) td_freeze(rand() & 1); else if (r == 42) td_body_size(8192 + rand() % 122880); else if (r == 43) td_panic(); else if (r < 50) td_cell(rand() % 27, 27, (rand() & 1) ? 0.7f : 0); else if (r < 55) td_gesture(rand() % 5, (rand() % 100) / 100.0f); else if (r == 56) td_seed_begin(rand() % 7); else if (r < 60) td_push(rand() % 9 - 4, rand() % 9 - 4);
-        if (k % 4 == 0) td_seed_step();
+        if (rand() % 900 == 0) td_clear();
+        if (k % 4 == 0 && !td_clear_step()) td_seed_step();
         s = run(1, (rand() % 50) ? 0.9f : 0); bad += s.bad; if (s.peak > worst) worst = s.peak;
     }
     CHECK(!bad, "fuzz: 232 s of random playing, every sample finite and in range (peak %.3f)", worst);

@@ -63,6 +63,7 @@ typedef struct {                        /* what the screen draws: written by the
     struct { float u, a, r; } hit[6];   /* WATER struck: where, how hard, how far its ring has run */
     float part_hz[TD_PARTIALS], part_amp[TD_PARTIALS];
     float seed_x, seed_y, in_peak, out_peak, head;
+    float fresh, secs;                  /* how much of the body is new since it last began to take sound in, and its length */
     uint8_t frozen, active;
 } td_view_t;
 
@@ -71,6 +72,8 @@ void td_body_size(uint32_t body_n);              /* lend the end of the body to 
 void td_params(const int16_t *p);                /* once a block, before td_render: the values to use */
 void td_render(const float *in, float *out, int n);   /* stereo interleaved, +-1; n a multiple of 4, <= TD_BLOCK */
 void td_key(int root, int scale);                /* the instrument's key: root 0 = as played, 1..12 = C..B; see GLOB in app.c for the scales */
+void td_clear(void);                             /* empty the body: the sound fades, and td_clear_step (main loop) wipes it unheard */
+int td_clear_step(void);
 void td_freeze(int on);
 int td_frozen(void);
 void td_note_on(int note, int vel);

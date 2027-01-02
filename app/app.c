@@ -172,7 +172,7 @@ static void patch_load(int k)
 }
 static int patch_save(int k)
 {
-    if (k != gs.patch || pname[0] == 0) { static const char L[] = "HAND "; int i; for (i = 0; i < 5; i++) pname[i] = L[i]; pname[5] = (char)('0' + (k + 1) / 10); pname[6] = (char)('0' + (k + 1) % 10); pname[7] = 0; }
+    if (pname[0] == 0) { static const char L[] = "HAND "; int i; for (i = 0; i < 5; i++) pname[i] = L[i]; pname[5] = (char)('0' + (k + 1) / 10); pname[6] = (char)('0' + (k + 1) % 10); pname[7] = 0; }
     patch_pack(&pbuf);
     if (plat_store_save((uint32_t)(OBJ_PATCH0 + k), &pbuf, sizeof pbuf)) return 0;
     gs.patch = (int16_t)k;
@@ -315,6 +315,7 @@ static struct {
     int page, row, loop, step, pick, picking;
     uint32_t btn, keys, sel_t, rec_t, msg_until, turned[4], drawn, mode_keys; uint8_t note[NKEYS], km[NKEYS]; uint8_t rec_used, rec_hold, save_used, seq_used, sel_was;
     char msg[2][20];
+    uint8_t saving, cur; int slot, listed; uint32_t list_until; char name[13], near[5][13];   /* the save screen, and the list of patches */
 } ui;
 
 static const param_t *item(int it, int *v)
@@ -413,7 +414,7 @@ static void key_event(uint32_t k, int down, int vel, float pr)
     static const int8_t WHITE[NKEYS] = {0, -1, 1, -1, 2, -1, 3, 4, -1, 5, -1, 6, 7, -1, 8, -1, 9, -1, 10, 11, -1, 12, -1, 13, 14, -1, 15};
     uint32_t f;
     int i;
-    if (down > 0 && (ui.btn >> B_SAVE & 1u)) { ui.save_used = 1; app_say(patch_save((int)k) ? "KEPT" : "NOT KEPT", pname); ui.km[k] = 9; return; }
+    if (down > 0 && (ui.btn >> B_SAVE & 1u)) { ui.save_used = 1; if ((int)k != gs.patch) pname[0] = 0; app_say(patch_save((int)k) ? "KEPT" : "NOT KEPT", pname); ui.km[k] = 9; return; }
     if (down > 0 && (ui.btn >> B_SEQ & 1u)) {     /* SEQ held: the white keys are the sixteen steps */
         ui.seq_used = 1; ui.km[k] = 9;
         if (WHITE[k] >= 0) { ui.step = WHITE[k]; STEP[ui.step].on ^= 1; mark(); }
@@ -442,6 +443,33 @@ static void key_event(uint32_t k, int down, int vel, float pr)
 }
 
 static void go(int pg) { if (pg != ui.page) { ui.page = pg; ui.row = 0; } app_say(PAGE[pg].name, ""); }
+/* the patches, five at a time around slot k: the save screen's, and what PRESETS shows */
+static void list_at(int k) { int i; ui.slot = k; for (i = 0; i < 5; i++) { int s = clamp(k - 2, 0, NPATCH - 5) + i; if (s < NPATCH) patch_name(s, ui.near[i]); } }
+static void save_open(void) { int i; ui.saving = 1; ui.cur = 0; for (i = 0; i < 13; i++) ui.name[i] = pname[i]; list_at(gs.patch); }
+static void save_done(int ok)
+{
+    char t[20];
+    int i, n = 12;
+    ui.saving = 0; ui.list_until = 0;
+    if (!ok) { app_say("NOT SAVED", ""); return; }
+    while (n && (ui.name[n - 1] == ' ' || !ui.name[n - 1])) n--;
+    for (i = 0; i < 13; i++) pname[i] = i < n ? ui.name[i] : 0;
+    ok = patch_save(ui.slot);
+    t[0] = 'I'; t[1] = 'N'; t[2] = ' '; num(t + 3, ui.slot + 1);
+    app_say(ok ? "SAVED" : "NOT SAVED", ok ? t : "");
+}
+static void save_knob(int k, int e)                /* 1 the place, 2 which letter, 3 the letter, 4 the name away */
+{
+    static const char L[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
+    int i, n = 0;
+    if (k == 0) list_at(clamp(ui.slot + e, 0, NPATCH - 1));
+    else if (k == 1) ui.cur = (uint8_t)clamp(ui.cur + e, 0, 11);
+    else if (k == 2) {
+        for (i = 0; i < (int)ui.cur; i++) if (!ui.name[i]) ui.name[i] = ' ';
+        for (i = 0; L[i]; i++) if (L[i] == ui.name[ui.cur]) n = i;
+        ui.name[ui.cur] = L[((n + e) % 38 + 38) % 38];
+    } else { for (i = 0; i < 13; i++) ui.name[i] = 0; ui.cur = 0; }
+}
 static void page_button(int b)                    /* its first page; again: its next row, then its next page */
 {
     int i, first = -1, next = -1;
@@ -466,6 +494,12 @@ static void input(void)
         else if ((keys & bit) && k < 20 && ui.km[k] != 9) key_event(k, 0, touch_vel(k), (float)touch_pressure(k) / 127.0f);
     }
     ui.keys = keys;
+    if (ui.saving && (hit & ~(1u << B_SAVE | 1u << B_OCTDN | 1u << B_OCTUP))) { save_done(0); ui.sel_t = now - 100u; ui.sel_was = (uint8_t)td_frozen(); ui.rec_used = ui.seq_used = 1; hit = 0; }   /* any other button: out of it, and nothing else */
+    if ((btn >> B_REC & 1u) && (hit >> B_SEL & 1u)) {     /* REC held, SEL pressed: the buffer is emptied, and listens */
+        ui.rec_used = 1; ui.rec_hold = 0; snd_wait = 0; ui.sel_t = now; ui.sel_was = 0; hit &= ~(1u << B_SEL);
+        if (mo_rec) { uint32_t f = plat_lock(); mo_stop(P); plat_unlock(f); }
+        td_clear(); P[P_SEED] = 0; td_freeze(0); app_say("BUFFER", "CLEARED"); mark();
+    }
     for (k = 0; k < NB; k++) if (hit >> k & 1u) switch (k) {
         case B_SEL: ui.sel_t = now; ui.sel_was = (uint8_t)td_frozen(); snd_wait = 0; td_freeze(!ui.sel_was); mark(); break;
         case B_PLAY: { uint32_t f; if (!P[P_SQMODE]) { P[P_SQMODE] = 1; app_say("SEQ", "STEP"); } f = plat_lock(); seq_start(!Q_.playing); Q_.clocked = 0; plat_unlock(f); break; }
@@ -482,15 +516,16 @@ static void input(void)
         if (ui.rec_hold || (mo_rec && !ui.rec_used)) knobs_done();
         else if (!ui.rec_used) sound_rec(td_frozen() && !snd_wait);
     }
-    if (up >> B_SAVE & 1u && !ui.save_used) app_say(patch_save(gs.patch) ? "KEPT" : "NOT KEPT", pname);
-    for (k = 0; k < 4; k++) if ((e = plat_enc(EN_K1 + (int)k)) != 0) knob((int)k, e);
-    if ((e = plat_enc(EN_SELECT)) != 0) ui.row = clamp(ui.row + e, 0, PAGE[ui.page].rows - 1);
+    if (up >> B_SAVE & 1u && !ui.save_used) { if (ui.saving) save_done(1); else save_open(); }
+    for (k = 0; k < 4; k++) if ((e = plat_enc(EN_K1 + (int)k)) != 0) { if (ui.saving) { ui.turned[k] = now; save_knob((int)k, e); } else knob((int)k, e); }
+    if ((e = plat_enc(EN_SELECT)) != 0) { if (ui.saving) save_knob(0, e); else ui.row = clamp(ui.row + e, 0, PAGE[ui.page].rows - 1); }
     if ((e = plat_enc(EN_ALGO)) != 0) {
         if (ui.page == PG_SEQ) ui.step = clamp(ui.step + e, 0, 15);
         else if (ui.page == PG_PATH) { if (e > 0 && npath < TD_PATH) { path[npath][0] = (uint8_t)P[P_X]; path[npath][1] = (uint8_t)P[P_Y]; npath++; } else if (e < 0 && npath) npath--; td_path(&path[0][0], npath); mark(); }
         else ui.loop = (ui.loop + e) & 3;
     }
-    if ((e = plat_enc(EN_PRESET)) != 0) { char t[13]; if (!ui.picking) ui.pick = gs.patch; ui.picking = 1; ui.pick = clamp(ui.pick + e, 0, NPATCH - 1); patch_name(ui.pick, t); app_say(t, ""); ui.turned[0] = ui.turned[0]; ui.mode_keys = now; }
+    if ((e = plat_enc(EN_PRESET)) != 0 && ui.saving) save_knob(0, e);
+    else if (e) { char t[13]; if (!ui.picking) ui.pick = gs.patch; ui.picking = 1; ui.pick = clamp(ui.pick + e, 0, NPATCH - 1); patch_name(ui.pick, t); app_say("PATCHES", ""); list_at(ui.pick); ui.list_until = now + 1500u; ui.turned[0] = ui.turned[0]; ui.mode_keys = now; }
     if (ui.picking && now - ui.mode_keys > 220u) { ui.picking = 0; patch_load(ui.pick); app_say(pname, ""); }   /* the one you stop on */
     if (want_patch >= 0) { k = (uint32_t)want_patch; want_patch = -1; patch_load((int)k); app_say(pname, ""); }
     lit = btn | 1u << PAGE[ui.page].btn;
@@ -557,7 +592,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
 void app_frame(void)
 {
     input();
-    td_seed_step();
+    if (!td_clear_step()) td_seed_step();
     bt_poll();
     if (snd_wait && td_view()->in_peak > 0.004f) sound_rec(1);
     if (plat_usb_lost()) { uint32_t f = plat_lock(); td_notes_off(); plat_unlock(f); }
@@ -588,6 +623,8 @@ words:
     else if (W("knobs")) *got = mo_rec;
     else if (W("frozen")) *got = td_frozen();
     else if (W("slot")) *got = gs.patch;
+    else if (W("saving")) *got = ui.saving;
+    else if (W("seed")) *got = P[P_SEED];
     else if (W("light")) *got = gs.g[G_LIGHT];
     else if (W("playing")) *got = Q_.playing;
     else if (W("pos")) *got = Q_.pos;

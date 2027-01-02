@@ -66,7 +66,7 @@ typedef struct { float note, vel, env; uint8_t on, held; } note_t;
 typedef struct { float lo, bp; } svf_t;
 
 static struct {
-    int root, scale;
+    int root, scale; volatile int wipe; float hush; uint32_t fresh;   /* wipe: 1 fading, 2 silent, 3 wiped */
     int16_t *body, *verb;
     uint32_t n, w;                                 /* the body's length in use, the next sample written */
     int dec, dec_at;                               /* TIME: samples averaged into one */
@@ -95,7 +95,21 @@ static float V[P_N];                               /* the parameters of this blo
 
 const td_view_t *td_view(void) { return &S.view; }
 int td_frozen(void) { return S.rec_to < 0.5f; }
-void td_freeze(int on) { S.rec_to = on ? 0.0f : 1.0f; }
+void td_clear(void) { S.seed_on = 0; if (S.wipe != 2) S.wipe = 1; }
+static void fx_clear(void);
+int td_clear_step(void)
+{
+    uint32_t i, *q = (uint32_t *)(void *)S.body;
+    if (S.wipe != 2) return S.wipe == 1;
+    for (i = 0; i < TD_GRAINS; i++) S.g[i].on = 0;  /* the render is silent and lets the body be */
+    for (i = 0; i < TD_BODY_N / 2u; i++) q[i] = 0;
+    for (i = 0; i < TD_VERB_N; i++) S.verb[i] = 0;
+    for (i = 0; i < sizeof S.peak; i++) S.peak[i] = 0;
+    fx_clear(); S.feed_z = S.dec_acc = 0; S.dec_at = 0;
+    S.wipe = 3; S.fresh = 0;
+    return 0;
+}
+void td_freeze(int on) { if (!on && S.rec_to < 0.5f) S.fresh = 0; S.rec_to = on ? 0.0f : 1.0f; }
 
 static void zero(void *p, uint32_t n) { uint8_t *b = p; while (n--) *b++ = 0; }
 
@@ -419,6 +433,7 @@ static void body_write(const float *in, const float *wet, int n)
             float old = (float)S.body[S.w] * (1.0f / 32768.0f), y = old + S.rec * (sat(x + old * keep) - old);
             S.body[S.w] = (int16_t)(clampf(y, -0.9999f, 0.9999f) * 32767.0f);
             if (++S.w >= S.n) S.w = 0;
+            if (S.fresh < S.n) S.fresh++;
         }
     }
     S.view.in_peak = maxf(pk, S.view.in_peak * 0.94f);
@@ -837,8 +852,9 @@ void td_render(const float *in, float *out, int n)
         if (S.sy < 0) S.sy = -S.sy, S.svy = -S.svy * 0.85f; if (S.sy > 1) S.sy = 2 - S.sy, S.svy = -S.svy * 0.85f;
         S.sx = clampf(S.sx, 0, 1); S.sy = clampf(S.sy, 0, 1);
     }
+    for (i = 0; i < 2 * n; i++) { wet[i] = 0; if (S.wipe == 2) out[i] = 0; }
+    if (S.wipe == 2) return;                       /* being wiped: nothing here may touch it */
     loops_step(n);
-    for (i = 0; i < 2 * n; i++) wet[i] = 0;
     grains_run(wet, n);
     /* the player's mouth: flutter tonguing, singing into the horn, biting the reed */
     flut = gest(0, P_FLUTTER); growl = gest(4, P_GROWL); bite = gest(2, P_BITE);
@@ -881,12 +897,15 @@ void td_render(const float *in, float *out, int n)
             S.hp[c] += 0.0018f * (x - S.hp[c]);      /* no DC leaves */
             x = sat((x - S.hp[c]) * 0.9f);
             pk = maxf(pk, absf(x));
-            out[2 * i + c] = x;
+            out[2 * i + c] = x * (1 - S.hush);
         }
+        if (S.wipe) S.hush = clampf(S.hush + (S.wipe == 3 ? -1.0f / 600.0f : 1.0f / 600.0f), 0, 1);
     }
+    if (S.wipe == 1 && S.hush >= 1) S.wipe = 2;
+    if (S.wipe == 3 && S.hush <= 0) S.wipe = 0;
     for (i = 0; i < TD_NODES; i++) { S.view.node[i] = S.d[i]; S.view.vel[i] = S.v[i]; }
     S.view.hand[0] = S.hand[0]; S.view.hand[1] = S.hand[1]; S.view.grip = 0.03f + 0.22f * U(P_GRIP);
-    S.view.seed_x = S.sx; S.view.seed_y = S.sy; S.view.frozen = S.rec_to < 0.5f;
+    S.view.seed_x = S.sx; S.view.seed_y = S.sy; S.view.frozen = S.rec_to < 0.5f; S.view.fresh = minf(1, (float)S.fresh / (float)S.n); S.view.secs = (float)S.n * (float)S.dec / TD_RATE;
     S.view.out_peak = maxf(pk, S.view.out_peak * 0.94f); S.view.head = (float)S.w / (float)S.n;
     (void)held;
 }

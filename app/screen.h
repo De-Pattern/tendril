@@ -241,7 +241,22 @@ static void pins(void)                            /* the hands: two plumb lines,
     }
 }
 
-static void pic_clay(void) { int fz = td_view()->frozen; fibre_draw(0, 240, fz ? TH.cold : TH.ink); fibre_beads(); pins(); }
+static void label(int x, int y, const felucca_font_t *f, const char *s, col_t c) { if (!off_strip((float)y, (float)(y + f->h))) cv_text(x, y - sc_y0, f, s, c565(c)); }
+/* in words, and staying: is sound going in? New sound comes in at the right and pushes the old out at the left; the red line
+ * is how much of the cord is new, and its tip moves */
+static void intake(void)
+{
+    const td_view_t *v = td_view();
+    char t[24];
+    if (v->frozen || snd_wait) { label(14, 26, &FONT_XS, snd_wait ? "WAITING FOR SOUND" : "HELD", snd_wait ? TH.rec : TH.dim); return; }
+    t[0] = 0; cat(t, "RECORDING ");
+    if (v->fresh < 1) { int d = (int)(v->fresh * v->secs * 10); num(t + 10, d / 10); cat(t, "."); { char q[2] = {(char)('0' + d % 10), 0}; cat(t, q); } cat(t, " S"); }
+    label(14, 26, &FONT_XS, t, TH.rec);
+    { float x = 226 - 212 * v->fresh, a = td_min(1, 2.2f * v->in_peak);
+      pen(x, 174, 226, 174, 0.35f, TH.rec, 230); if (v->fresh < 1) pen(x, 169, x, 179, 0.4f, TH.rec, 256);
+      pen(229, 174 - 2 - 26 * a, 229, 174, 0.9f, TH.rec, 250); }                                 /* and how loud it is at the door */
+}
+static void pic_clay(void) { int fz = td_view()->frozen; fibre_draw(0, 240, fz ? TH.cold : TH.ink); fibre_beads(); pins(); intake(); }
 static void pic_touch(void)                       /* five tufts of fine strands: what each gesture does to one */
 {
     int i, j, k;
@@ -434,7 +449,6 @@ static void pic_seq(void)                         /* sixteen strokes, each as ta
     }
     if (m == 4) for (i = 0; i < 8; i++) { int on = STEP[ui.step].byte >> (7 - i) & 1, hot = Q_.playing && (Q_.out >> (7 - i) & 1); float y = 48 + 15.0f * (float)i; pen(on ? 214.0f : 221.0f, y, 227, y, on ? 0.8f : 0.1f, hot ? TH.loop[0] : TH.ink, on ? 250 : 130); }
 }
-static void label(int x, int y, const felucca_font_t *f, const char *s, col_t c) { if (!off_strip((float)y, (float)(y + f->h))) cv_text(x, y - sc_y0, f, s, c565(c)); }
 static void pic_set(void)
 {
     static const char *const BT[] = {"OFF", "MIDI READY", "MIDI CONNECTED"}, *const BI[] = {"OFF", "AUDIO READY", "FIND TENDRIL", "CONNECTED", "SOUND IN"};
@@ -452,11 +466,32 @@ static void pic_set(void)
     (void)i;
 }
 
+static void pic_list(void)                        /* the patches around one; saving, the one to be written shows its new name */
+{
+    int i, j, y = 42, top = clamp(ui.slot - 2, 0, NPATCH - 5);
+    char t[8], c[2] = {0, 0};
+    for (i = 0; i < 5; i++, y += 27) {
+        const int me = top + i == ui.slot;
+        const col_t k = me ? TH.ink : TH.dim;
+        int x = 54;
+        num(t, top + i + 1); label(40 - text_w(&FONT_S, t), y, &FONT_S, t, k);
+        if (!me || !ui.saving) label(x, y, &FONT_S, ui.near[i], k);
+        else for (j = 0; j < 12; j++) {            /* letter by letter, a stroke under the one being changed */
+            int w; c[0] = ui.name[j] ? ui.name[j] : ' '; w = text_w(&FONT_S, c); if (c[0] == ' ' && w < 7) w = 7;
+            label(x, y, &FONT_S, c, k);
+            if (j == ui.cur) pen((float)x, (float)y + 19, (float)(x + w - 1), (float)y + 19, 0.7f, TH.loop[0], 256);
+            x += w + 1;
+        }
+        if (me) pen(14, (float)y + 2, 14, (float)y + 17, 0.8f, TH.loop[0], 256);
+        else pen(54, (float)y + 21, 226, (float)y + 21, 0.05f, TH.dim, 60);
+    }
+}
 static void header(void)
 {
     int b = plat_battery(), x = 214, i;
     if (sc_y0 > 28) return;
     if (plat_ms() < ui.msg_until) { label(14, 9, &FONT_S, ui.msg[0], TH.ink); label(14 + text_w(&FONT_S, ui.msg[0]) + 7, 9, &FONT_S, ui.msg[1], TH.dim); }
+    else if (ui.saving) { label(14, 9, &FONT_S, "SAVE", TH.ink); label(14 + text_w(&FONT_S, "SAVE") + 8, 9, &FONT_S, "AGAIN TO KEEP", TH.dim); }
     else { label(14, 9, &FONT_S, PAGE[ui.page].name, TH.ink); label(14 + text_w(&FONT_S, PAGE[ui.page].name) + 8, 9, &FONT_S, pname, TH.dim); }
     if (b >= 0) {                                 /* the battery: three strokes, as many full ones as it has left; purple on USB power, red when nearly empty */
         col_t c = b == 4 ? TH.loop[0] : b == 0 ? TH.rec : TH.ink;
@@ -472,7 +507,7 @@ static void header(void)
     }
     if (!td_frozen() || snd_wait) {               /* red, a dot and its word: sound goes in (hollow: waiting for some) */
         if (snd_wait) arc((float)x, 17, 3.2f, 1, 0, 1, 0, 0, 0.35f, TH.rec, plat_ms() >> 9 & 1u ? 256 : 90); else spot((float)x, 17, 3.4f, TH.rec, 256);
-        if (plat_ms() >= ui.msg_until) label(x - 8 - text_w(&FONT_XS, "REC"), 12, &FONT_XS, "REC", TH.rec);
+        if (plat_ms() >= ui.msg_until && ui.page != PG_CLAY && !ui.saving) label(x - 8 - text_w(&FONT_XS, "REC"), 12, &FONT_XS, "REC", TH.rec);
     }
 }
 static void footer(void)
@@ -481,6 +516,14 @@ static void footer(void)
     int k, v, i;
     char t[24];
     if (sc_y0 + sc_h < 182) return;
+    if (ui.saving) {
+        static const char *const W[4] = {"PLACE", "LETTER", "CHANGE", "NAME"};
+        for (k = 0; k < 4; k++) {
+            if (k == 0) num(t, ui.slot + 1); else if (k == 1) num(t, ui.cur + 1); else if (k == 2) { t[0] = ui.name[ui.cur] > ' ' ? ui.name[ui.cur] : '-'; t[1] = 0; } else { t[0] = 0; cat(t, "CLEAR"); }
+            label(14 + 56 * k, 190, &FONT_XS, W[k], TH.dim); label(14 + 56 * k, 206, &FONT_S, t, TH.ink);
+        }
+        return;
+    }
     for (k = 0; k < 4; k++) {
         const param_t *p = item(g->it[ui.row][k], &v);
         int x = 14 + 56 * k, q = item_param(g->it[ui.row][k]);
@@ -514,7 +557,8 @@ static void screen_draw(void)
             }
         }
         for (y = 0; y < 16; y++) { float fx = (float)NZ[y * 37 + 5] * 0.94f, fy = (float)NZ[y * 53 + 9] * 0.94f, a = (float)NZ[y * 29 + 2] * 0.004f, l = 5.0f + (float)(NZ[y * 41] & 7); pen(fx, fy, fx + l * td_sin(a), fy + l * td_sin(a + 0.25f), 0.05f, gs.g[G_LIGHT] ? TH.dim : TH.line, gs.g[G_LIGHT] ? 60 : 130); }
-        switch (pg) {
+        if (ui.saving || plat_ms() < ui.list_until) pic_list();
+        else switch (pg) {
         case PG_CLAY: pic_clay(); break;
         case PG_TOUCH: pic_touch(); break;
         case PG_GRAIN: pic_grain(); break;
