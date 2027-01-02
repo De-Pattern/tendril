@@ -15,7 +15,7 @@ static void theme(void)
     int i, l = gs.g[G_LIGHT];
     for (i = 0; i < 4; i++) TH.loop[i] = l ? LL[i] : LD[i];
     TH.rec = l ? (col_t){168, 50, 36} : (col_t){206, 84, 62};
-    if (l) { TH.bg0 = (col_t){238, 234, 226}; TH.bg1 = (col_t){214, 207, 195}; TH.ink = (col_t){38, 34, 30}; TH.dim = (col_t){132, 124, 114}; TH.line = (col_t){196, 188, 176}; TH.fib = (col_t){150, 138, 122}; TH.cold = (col_t){92, 102, 110}; TH.pin = (col_t){120, 112, 104}; TH.shade = 90; }
+    if (l) { TH.bg0 = (col_t){238, 234, 226}; TH.bg1 = (col_t){214, 207, 195}; TH.ink = (col_t){38, 34, 30}; TH.dim = (col_t){132, 124, 114}; TH.line = (col_t){196, 188, 176}; TH.fib = (col_t){150, 138, 122}; TH.cold = (col_t){66, 74, 82}; TH.pin = (col_t){120, 112, 104}; TH.shade = 90; }
     else { TH.bg0 = (col_t){24, 23, 24}; TH.bg1 = (col_t){10, 10, 11}; TH.ink = (col_t){236, 230, 220}; TH.dim = (col_t){124, 118, 110}; TH.line = (col_t){46, 45, 46}; TH.fib = (col_t){222, 213, 197}; TH.cold = (col_t){196, 204, 206}; TH.pin = (col_t){196, 190, 180}; TH.shade = 170; }
 }
 static inline uint16_t c565(col_t c) { return RGB(c.r, c.g, c.b); }
@@ -155,11 +155,6 @@ static void fibre_shape(float cy, float thick, float bend)
         FB[x].tw = u * 1.5f + d * 1.6f + flow;
     }
 }
-/* wet ink on paper: strands that swell and thin like a quill's line, blots that open and soak away where a hand has just
- * moved, runs that fall from them and dry */
-static float wet[240];
-#define RUNS 10
-static struct { float x, y, len, to, r, dry; uint8_t on, s; } run[RUNS];
 static uint32_t ink_rnd = 2463534242u;
 static uint32_t irnd(void) { ink_rnd ^= ink_rnd << 13; ink_rnd ^= ink_rnd >> 17; ink_rnd ^= ink_rnd << 5; return ink_rnd; }
 static inline int grit(int x, int y) { return NZ[(y & 31) * 32 + (x & 31)] + NZ[((((y * 3) >> 2) + 11) & 31) * 32 + (((x * 5) >> 3) + 7 & 31)]; }   /* 0..510, blotchy */
@@ -173,96 +168,110 @@ static void paper_make(void)
         NZ[0] |= 1;
     }
 }
-static void ink_step(void)
+/* the tendrils: a few round stems wound about one another, sketched. Their middles, nearness and girth are worked out once a
+ * picture; then each column is drawn from the nearest stem back, so the near ones hide the far. An outline searched for
+ * twice, hatching round the form on its dark side (in white pencil, its light side), loose lines along the flow, and fine
+ * shoots that curl, and uncurl as the tape is pulled */
+#define STEMS 6
+#define LOOSE 12
+#define SHOOTS 4
+#define SPTS 20
+static struct { int16_t y; int8_t z; uint8_t r; } ST[STEMS][240];                  /* y and r in 1/16 and 1/24 of a pixel */
+static struct { float x[SPTS], y[SPTS]; } SHT[SHOOTS];
+static int stem_xa, stem_xb, stem_y0, stem_y1;
+static inline float nz(int i) { return (float)NZ[i & 1023] * (1.0f / 255); }
+static inline float nzs(float x, int row) { int i = (int)x; float f = x - (float)i; const uint8_t *n = NZ + (row & 31) * 32; return ((float)n[i & 31] + f * (float)(n[(i + 1) & 31] - n[i & 31])) * (1.0f / 255); }
+static void stems_shape(int xa, int xb)
 {
-    static float was[2];
-    static uint32_t at;
-    const td_view_t *v = td_view();
-    uint32_t now = plat_ms();
-    float dt = td_min(0.1f, (float)(now - at) * 0.001f);
-    int i, h, x;
-    at = now;
-    for (x = 0; x < 240; x++) wet[x] *= 1 - 0.9f * dt;
-    for (h = 0; h < 2; h++) {
-        float m = ab(v->hand[h] - was[h]), c = v->hand[h] * 239.0f;
-        was[h] = v->hand[h];
-        if (m < 0.002f || v->frozen) continue;
-        for (x = clamp((int)c - 26, 0, 239); x <= clamp((int)c + 26, 0, 239); x++) { float w = 1 - ab((float)x - c) / 26.0f; wet[x] = td_min(1, wet[x] + w * m * 9.0f); }
-        if ((irnd() & 1023u) < (uint32_t)(td_min(0.6f, m * 14.0f) * 1024.0f)) for (i = 0; i < RUNS; i++) if (!run[i].on) {   /* too much ink: it runs */
-            run[i].on = 1; run[i].s = (uint8_t)irnd(); run[i].x = td_max(3, td_min(236, c + (float)(irnd() & 31u) - 16.0f)); run[i].y = -1; run[i].len = 0;
-            run[i].to = 10.0f + (float)(irnd() & 31u) + 130.0f * td_min(0.2f, m); run[i].r = 1.0f + (float)(irnd() & 7u) * 0.16f; run[i].dry = 0; break;
-        }
-    }
-    for (i = 0; i < RUNS; i++) if (run[i].on) {
-        run[i].y = FB[(int)run[i].x].c + FB[(int)run[i].x].r - 1;
-        run[i].len += (run[i].to - run[i].len) * 1.5f * dt;
-        run[i].dry += dt * (v->frozen ? 0.06f : 0.28f);                         /* frozen, the ink dries slowly */
-        if (run[i].dry > 1) run[i].on = 0;
-    }
-}
-static void blot(float cx, float cy, float r, col_t c, int alpha)   /* flat, its edge eaten by the paper */
-{
-    int x, y;
-    if (off_strip(cy - r - 2, cy + r + 2)) return;
-    for (y = (int)(cy - r - 2) < sc_y0 ? sc_y0 : (int)(cy - r - 2); y <= (int)(cy + r + 2) && y < sc_y0 + sc_h; y++) for (x = (int)(cx - r - 2); x <= (int)(cx + r + 2); x++) {
-        float dx = (float)x - cx, dy = (float)y - cy, e = r - rt(dx * dx + dy * dy) + ((float)grit(x, y) - 255.0f) * 0.006f * r;
-        int a = (int)(e * 220.0f) + 128;
-        if (a > 0) dot(x, y, c.r, c.g, c.b, (a > 256 ? 256 : a) * alpha >> 8);
-    }
-}
-static void ink_runs(void)
-{
-    int i, x, y;
-    for (i = 0; i < RUNS; i++) if (run[i].on) {
-        float y0 = run[i].y, y1 = y0 + run[i].len, r = run[i].r, il = 1.0f / (run[i].len + 1);
-        int al = (int)(256.0f * td_min(1, (1 - run[i].dry) * 2.5f));
-        if (off_strip(y0 - 3, y1 + 2 * r)) continue;
-        for (y = (int)y0 < sc_y0 ? sc_y0 : (int)y0; y < (int)y1 && y < sc_y0 + sc_h; y++) {
-            float q = ((float)y - y0) * il, w = 0.3f + 1.1f * (1 - q) * (1 - q) * (1 - q) * td_min(1, il * 30.0f) + 0.45f * r * q * q, c = run[i].x + ((float)grit(run[i].s, y >> 1) - 255.0f) * 0.0035f;
-            for (x = (int)(c - w - 1); x <= (int)(c + w + 1); x++) { int a = (int)((w + 0.5f - ab((float)x - c)) * 256.0f); if (a > 0) dot(x, y, TH.ink.r, TH.ink.g, TH.ink.b, (a > 256 ? 256 : a) * al >> 8); }
-        }
-        blot(run[i].x, y1, r, TH.ink, al);
-        blot(run[i].x + 3, y0 - 2, 5.0f + 17.0f * run[i].dry, TH.ink, (int)(62.0f * (1 - run[i].dry)));
-    }
-}
-#define STRANDS 22
-static void fibre_draw(int xa, int xb, col_t c, float gloss)
-{
-    int j, x, y;
-    (void)gloss;
-    for (x = xa; x < xb; x++) {
-        float y0 = LC[2][x] + FB[x].r * 0.55f, len = 14 + FB[x].r * 1.1f, il = 1.0f / len;
-        for (y = (int)y0 < sc_y0 ? sc_y0 : (int)y0; y < (int)(y0 + len) && y < sc_y0 + sc_h; y++) if (speck(x, y)) { float q = 1 - ((float)y - y0) * il; tone(x, y, 0.50f * q * q + 0.9f * wet[x] * q, c); }
-    }
-    ink_runs();
-    for (j = 0; j < STRANDS; j++) {               /* each strand: a line round the bundle, darker as it comes to the front */
-        const float ph = (float)j * (1.0f / STRANDS), k1 = 0.55f + 0.9f * (float)NZ[j * 31 + 7] * (1.0f / 255), out = (j % 5 == 0 ? 1.35f : 0.35f + 0.65f * (float)NZ[j * 17 + 3] * (1.0f / 255));
-        const float *a0 = LC[j % LAGS], *a1 = LC[(j + 1) % LAGS];
-        const float mx = (float)(j & 7) * (1.0f / 8), dr = sc_t * (0.008f + 0.003f * (float)(j % 7));
-        const int acc = j % 11 == 4;              /* (two of them carry a little colour) */
-        float py = 0;
+    int j, x, i;
+    stem_xa = xa; stem_xb = xb; stem_y0 = 32767; stem_y1 = -32768;
+    for (j = 0; j < STEMS; j++) {
+        const float ph = (float)j * (1.0f / STEMS), k1 = 0.50f + 0.55f * nz(j * 31 + 7), o = 0.50f + 0.40f * nz(j * 17 + 3), g = 0.15f + 0.05f * (float)(j * 5 % STEMS) * (4.0f / STEMS), dr = sc_t * (0.006f + 0.002f * (float)j);
+        const float *a0 = LC[j % LAGS], *a1 = LC[(j + 1) % LAGS], mx = (float)(j & 3) * 0.25f;
         for (x = xa; x < xb; x++) {
-            float r = FB[x].r, t = ph + FB[x].tw * k1 + dr, yy, sl, w, z, al, e;
-            int a, y0, y1, g;
-            yy = a0[x] + mx * (a1[x] - a0[x]) + r * out * td_sin(t);
-            sl = x > xa ? ab(yy - py) : 0; py = yy;
-            if (yy + 6 + sl < (float)sc_y0 || yy - 6 - sl > (float)(sc_y0 + sc_h)) continue;
-            z = 0.5f + 0.5f * td_sin(t + 0.25f);  /* 0 behind, 1 in front */
-            g = NZ[((j * 5 + (x >> 5)) & 31) * 32 + ((x >> 1) & 31)];
-            w = (0.28f + 0.85f * z * z) * (0.55f + (float)g * 0.0042f) * (1 + 1.1f * wet[x]);
-            if (sl > 5) sl = 5;
-            w *= 1 + 0.55f * sl;                  /* (as thick across a steep stroke as along a flat one) */
-            al = (0.16f + 0.84f * z * z) * (out > 1.2f ? 0.55f : 1) * (0.72f + (float)g * 0.0012f);
-            y0 = (int)(yy - w - 1); y1 = (int)(yy + w + 1.5f);
+            float r = FB[x].r, t = ph + FB[x].tw * k1 + dr, w = r * g * (0.70f + 0.6f * nzs((float)x * 0.045f + (float)(j * 5), j * 3 + 1));
+            ST[j][x].y = (int16_t)((a0[x] + mx * (a1[x] - a0[x]) + r * o * td_sin(t) + (nzs((float)x * 0.03f + (float)j * 3, j + 9) - 0.5f) * r * 0.5f) * 16.0f);
+            ST[j][x].z = (int8_t)(100.0f * td_sin(t + 0.25f)); w = td_max(1.1f, td_min(9.0f, w)); ST[j][x].r = (uint8_t)(w * 24.0f);
+            if (ST[j][x].y < stem_y0) stem_y0 = ST[j][x].y;
+            if (ST[j][x].y > stem_y1) stem_y1 = ST[j][x].y;
+        }
+    }
+    for (j = 0; j < SHOOTS; j++) {                 /* a shoot leaves along its stem, then winds up */
+        int b = (j * 2 + 1) % STEMS, x0 = xa + (xb - xa) * (2 * j + 1) / (2 * SHOOTS) - 12, x1 = x0 + 8;
+        float up = j & 1 ? 1.0f : -1.0f, px = (float)x0, py = (float)ST[b][x0].y * (1.0f / 16), sl = ((float)(ST[b][x1].y - ST[b][x0].y)) * (1.0f / 128), L = FB[x0].r * (2.3f + 1.3f * nz(j * 77)) * (1.0f / SPTS), a, pull = ab(LC[0][x0] - LC[3][x0]);
+        float turn = up * (1.15f + 0.55f * nz(j * 91 + 4)) * (1 - 0.5f * td_min(1, pull * 0.06f)) + 0.07f * td_sin(sc_t * 0.06f + (float)j * 0.3f);
+        sl = td_max(-1.5f, td_min(1.5f, sl)); a = sl * (0.159f - 0.032f * ab(sl));
+        for (i = 0; i < SPTS; i++) { float e = (float)i * (1.0f / SPTS), A = a + turn * e * e * (0.25f + 0.95f * e); SHT[j].x[i] = px; SHT[j].y[i] = py; px += L * (1.35f - 0.95f * e) * td_sin(A + 0.25f); py += L * (1.35f - 0.95f * e) * td_sin(A); }
+    }
+}
+static inline int lead(int x, int y, float press)  /* how much pencil the paper's tooth takes here: 0..256 */
+{
+    int a = (int)(press * 400.0f) - ((grit(x, y) * 5) >> 3) + 120;
+    return a < 0 ? 0 : a > 256 ? 256 : (a * (int)(press * 256.0f + 40.0f)) >> 8;
+}
+static void fibre_draw(col_t c)
+{
+    static const uint8_t CU[17] = {0, 89, 124, 148, 169, 185, 199, 211, 222, 230, 237, 244, 248, 252, 254, 255, 255};     /* sqrt(1 - n^2), n from 1 to 0 */
+    const float lit = gs.g[G_LIGHT] ? 1.0f : -1.0f;
+    const int boil = (int)(sc_t * 4.0f) * (td_view()->frozen ? 0 : 7);             /* the outline is gone over again, four times a second */
+    int x, j, k, y;
+    if (!off_strip((float)(stem_y0 >> 4) - 24, (float)(stem_y1 >> 4) + 24)) for (x = stem_xa; x < stem_xb; x++) {
+        uint8_t ord[STEMS], mask[SH];
+        int n = 0, xn = x + 2 < stem_xb ? x + 2 : stem_xb - 1, xp = x - 2 > stem_xa ? x - 2 : stem_xa;
+        memset(mask, 0, sizeof mask);
+        for (j = 0; j < STEMS; j++) { for (k = n++; k > 0 && ST[ord[k - 1]][x].z < ST[j][x].z; k--) ord[k] = ord[k - 1]; ord[k] = (uint8_t)j; }
+        for (k = 0; k < STEMS; k++) {
+            float yc, r, sl, q, h, il, near, tk, w0, w1, sh0, along, far, bare;
+            int y0, y1;
+            j = ord[k];
+            if ((ST[j][x].y >> 4) < sc_y0 - 50 || (ST[j][x].y >> 4) > sc_y0 + sc_h + 50) continue;
+            yc = (float)ST[j][x].y * (1.0f / 16); r = (float)ST[j][x].r * (1.0f / 24);
+            sl = (float)(ST[j][xn].y - ST[j][xp].y) / (16.0f * (float)(xn > xp ? xn - xp : 1));
+            tk = rt(1 + sl * sl); h = r * tk; il = 1.0f / h; q = sl / (1 + sl * sl);
+            y0 = (int)(yc - h - 1); y1 = (int)(yc + h + 2);
+            if (y1 < sc_y0 || y0 >= sc_y0 + sc_h) continue;
             if (y0 < sc_y0) y0 = sc_y0;
-            for (y = y0; y <= y1 && y < sc_y0 + sc_h; y++) {
-                e = w + 0.5f - ab((float)y - yy);
-                if (e <= 0) continue;
-                a = (int)((e > 1 ? 1 : e) * al * 256.0f);
-                if (acc) dot(x, y, TH.loop[0].r, TH.loop[0].g, TH.loop[0].b, a); else dot(x, y, c.r, c.g, c.b, a);
+            if (y1 > sc_y0 + sc_h - 1) y1 = sc_y0 + sc_h - 1;
+            near = 0.5f + (float)ST[j][x].z * 0.005f;
+            w0 = 0.42f + 0.75f * nzs((float)x * 0.10f, j * 7 + boil) * near; w1 = 0.30f + 0.55f * nzs((float)x * 0.13f, j * 5 + 11 + boil);
+            sh0 = 0.55f + 1.0f * nzs((float)x * 0.07f, j * 3 + 20);
+            along = 0.40f + 0.60f * near; far = 1.25f - 0.35f * near; bare = 1 - sh0 * 1.4f * far;       /* above this no hatch reaches */
+            for (y = y0; y <= y1; y++) {
+                float d = (float)y - yc, m = d * il * lit, am = ab(m), e, T = 0;
+                if (mask[y - sc_y0]) continue;
+                e = (am - 1) * r;                 /* from the edge, across the stem, in pixels */
+                if (e > 1.2f) continue;
+                if (e > -3.2f) { float w = m > 0 ? w0 : w1, l = w + 0.5f - ab(e + 0.25f), l2 = w1 * 0.55f + 0.35f - ab(e + 1.1f + 1.6f * w1); if (l > 0) T = td_min(1, l) * (m > 0 ? 1 : 0.72f); if (r > 2.6f && m > 0 && l2 > T) T = td_min(0.7f, l2); }
+                if (am < 1) mask[y - sc_y0] = 1;
+                if (am < 1 && m > bare) {
+                    float cu = (float)CU[(int)((1 - am) * 16)] * (1.0f / 255), ph = ((float)x + d * q + (cu * 0.62f - m * 0.35f) * r) * (1.0f / 3.3f) + 40.0f, fr, rn, end;
+                    int id = (int)ph;
+                    fr = ph - (float)id; rn = nz(id * 37 + j * 211); end = 1 - sh0 * (0.55f + 0.85f * rn) * far;
+                    if (m > end && rn > 0.10f) { float on = td_min(1, (m - end) * 2.2f), l = 0.20f + 0.42f * on + 0.5f - ab(fr - 0.5f - (rn - 0.5f) * 0.4f) * 3.3f; if (l > 0) { l = td_min(1, l) * (0.45f + 0.5f * on); if (l > T) T = l; } }
+                    if (m > 0.35f && r > 3.0f) { float p2 = ((float)x + d * q - (cu * 0.9f + m * 0.2f) * r) * (1.0f / 4.3f) + 60.0f, l; id = (int)p2; rn = nz(id * 53 + j * 97); l = 0.62f - ab(p2 - (float)id - 0.5f) * 4.3f; if (rn > 0.45f && l > 0 && l * 0.7f > T) T = l * 0.7f; }
+                }
+                if (T > 0) { int a = (int)(T * (float)lead(x, y, along)); if (a > 6) dot(x, y, c.r, c.g, c.b, a); }
+            }
+        }
+        for (j = 0; j < LOOSE; j++) {              /* loose lines: in short strokes, over the near side and under the far */
+            const int b = j % STEMS;
+            float f = (float)x * (0.011f + 0.012f * nz(j * 13 + 2)) + 9.0f * nz(j * 41), t, o, env, yy, sl, l;
+            int i = (int)f;
+            f -= (float)i;
+            if (nz(i * 29 + j * 67) < 0.42f) continue;
+            env = td_min(1, td_min(f * 6, (1 - f) * 2.5f)) * (0.35f + 0.45f * nz(i * 11 + j));
+            t = nz(j * 7 + 1) + FB[x].tw * (0.8f + 1.1f * nz(j * 19)) ; o = j % 4 == 0 ? 2.6f : 1.25f;
+            yy = (float)ST[b][x].y * (1.0f / 16) + o * (float)ST[b][x].r * (1.0f / 24) * td_sin(t);
+            if (yy < (float)sc_y0 - 5 || yy > (float)(sc_y0 + sc_h) + 5) continue;
+            sl = (float)(ST[b][xn].y - ST[b][xp].y) / (16.0f * (float)(xn > xp ? xn - xp : 1)); l = 0.30f + 0.5f * ab(sl);
+            for (y = (int)(yy - l); y <= (int)(yy + l + 1.5f); y++) {
+                float e = l + 0.5f - ab((float)y - yy);
+                if (e <= 0 || y < sc_y0 || y >= sc_y0 + sc_h || (mask[y - sc_y0] && ST[b][x].z < 20)) continue;
+                { int a = (int)(td_min(1, e) * (float)lead(x, y, env)); const col_t q = j == 5 ? TH.loop[0] : c; dot(x, y, q.r, q.g, q.b, a); }
             }
         }
     }
+    for (j = 0; j < SHOOTS; j++) for (k = 0; k + 1 < SPTS; k++) pen(SHT[j].x[k], SHT[j].y[k], SHT[j].x[k + 1], SHT[j].y[k + 1], 0.55f - 0.022f * (float)k, c, 225 - 5 * k);
 }
 static void fibre_beads(void)                     /* the grains: short dashes riding the strands */
 {
@@ -286,7 +295,7 @@ static void pins(void)                            /* the hands: two plumb lines,
     }
 }
 
-static void pic_clay(void) { int fz = td_view()->frozen; fibre_draw(0, 240, fz ? TH.cold : TH.ink, 0); fibre_beads(); pins(); }
+static void pic_clay(void) { int fz = td_view()->frozen; fibre_draw(fz ? TH.cold : TH.ink); fibre_beads(); pins(); }
 static void pic_touch(void)                       /* five tufts of fine strands: what each gesture does to one */
 {
     int i, j, k;
@@ -324,7 +333,7 @@ static void pic_grain(void)
         float am = td_min(1, v->grain[i].amp * 5), x = 24 + 192 * td_max(0, td_min(1, v->grain[i].u)), y = 58 - 16 * td_max(-1, td_min(1, v->grain[i].pan * 9));
         pen(x, y, x, 120 - FB[clamp((int)x, 24, 216)].r, 0.05f, TH.ink, 50 + (int)(70 * am)); pen(x - 1 - 7 * am, y, x + 2 + 7 * am, y, 0.3f + 0.5f * am, TH.loop[v->grain[i].loop & 3], 130 + (int)(126 * am));
     }
-    fibre_draw(24, 217, TH.ink, 0);
+    fibre_draw(TH.ink);
 }
 /* a loop: a few turns of one unhurried line; what has been played of it is darker, and the pen stands where it is now */
 static void ink_loop(int i, float cx, float cy, float R)
@@ -534,8 +543,8 @@ static void screen_draw(void)
     int y, x, pg = ui.page;
     theme(); paper_make();
     sc_t = (float)(plat_ms() % 1000000u) * 0.001f;
-    if (pg == PG_CLAY) { fibre_shape(102, 30, 120); ink_step(); }
-    else if (pg == PG_GRAIN) { int i; pod_shape(); for (i = 0; i < RUNS; i++) run[i].on = 0; ink_step(); for (i = 0; i < RUNS; i++) run[i].on = 0; }
+    if (pg == PG_CLAY) { fibre_shape(102, 30, 120); stems_shape(0, 240); }
+    else if (pg == PG_GRAIN) { pod_shape(); stems_shape(24, 217); }
     for (sc_y0 = 0; sc_y0 < 240; sc_y0 += SH) {
         cv_begin(240, SH, 0);
         sc_h = SH;

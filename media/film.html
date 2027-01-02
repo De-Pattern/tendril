@@ -47,7 +47,7 @@ const wrap = (s, size, w) => { g.font = `400 ${size}px ${FONT}`; g.letterSpacing
 let shot, last = -1; const seeded = Math.random; let rs = 1; Math.random = () => (rs = (rs * 16807) % 2147483647) / 2147483647;   // the same film every time
 function physics(f) { // the hands pull the ink as they pull the sound
   const t = f / FPS, s = SC.find((q) => t < q[1]) || SC.at(-1); cord.grabs.clear();
-  for (const [i, n] of [[0, 16], [1, 17]]) { const v = cv(n, f), was = cv(n, Math.max(0, f - 1)), rest = i ? 96 : 32, y = (v - rest) / 64 * .30, x = i ? .74 : .26; if (Math.abs(v - rest) > .6 || Math.abs(v - was) > .05) { cord.grabs.set(i, { x, y, oy: 0 }); cord.spill(x, Math.abs(v - was) / 64 * .30); } }
+  for (const [i, n] of [[0, 16], [1, 17]]) { const v = cv(n, f), was = cv(n, Math.max(0, f - 1)), rest = i ? 96 : 32, y = (v - rest) / 64 * .30, x = i ? .74 : .26; if (Math.abs(v - rest) > .6 || Math.abs(v - was) > .05) { cord.grabs.set(i, { x, y, oy: 0 }); } }
   cord.coldTo = t > 31.3 && t < 37.5 ? 1 : 0; for (let i = 0; i < cord.to.length; i++) cord.to[i] = .42 + .22 * Math.sin(i * .31 + t * .7) + .16 * Math.sin(i * .13 - t * .43); cord.step(1 / FPS); }
 // the keys and the knobs, as a small drawing along the foot: what the hands do
 const WK = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26], held = (k, f) => (S.keys[k] || []).some(([a, b]) => f >= a && f < b + 4);
