@@ -25,3 +25,4 @@ The hatched stems of this morning were not wanted: back to the first strands and
 - 0.2 built by CI run 53283642647: free 9 KB of RAM with 8 KB kept spare. Engine tests, six simulator scripts: all pass.
 - Film recorded again and drawn again; thumbnail shows the tendril; the collage has sixteen screens.
 - Still never run on a real FM-1.
+- **Purple** instead of blue, asked for before 0.2 went live: screen, site, logo, icons, film, pictures.

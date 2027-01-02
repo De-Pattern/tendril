@@ -63,14 +63,14 @@ export class Cord {
   draw() {
     const gl = this.gl, c = this.c; if (!gl) return; const s = this.o.scale || Math.min(2, devicePixelRatio || 1), w = Math.round(c.clientWidth * s) || c.width, h = Math.round(c.clientHeight * s) || c.height;
     if (!this.o.manual && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; } gl.viewport(0, 0, c.width, c.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    const W = c.width / c.height, dark = this.o.dark(), k = this.cold, mix = (a, b) => a.map((q, i) => q + (b[i] - q) * k), ink = dark ? mix([0.93, 0.90, 0.85], [0.70, 0.76, 0.80]) : mix([0.085, 0.078, 0.075], [0.30, 0.35, 0.39]), tint = dark ? [0.40, 0.51, 1.0] : [0.12, 0.20, 0.90];
+    const W = c.width / c.height, dark = this.o.dark(), k = this.cold, mix = (a, b) => a.map((q, i) => q + (b[i] - q) * k), ink = dark ? mix([0.93, 0.90, 0.85], [0.70, 0.76, 0.80]) : mix([0.085, 0.078, 0.075], [0.30, 0.35, 0.39]), tint = dark ? [0.68, 0.43, 1.0] : [0.42, 0.10, 0.84];
     const D = new Float32Array(4 * N); for (let i = 0; i < N; i++) D.set([this.l[0][i], this.l[1][i], this.l[2][i], this.e[i]], 4 * i);
     const pin = new Float32Array(this.pins.flatMap((q) => [q[0], 0, q[1], 0])), boil = this.t;
     const use = (P, b, n) => { gl.useProgram(P.p); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(P.a); gl.vertexAttribPointer(P.a, n, gl.FLOAT, false, 0, 0); gl.uniform2f(P.u("res"), c.width, c.height); gl.uniform3f(P.u("ink"), ...ink); gl.uniform3f(P.u("tint"), ...tint); gl.uniform1f(P.u("boil"), boil);
       gl.uniform4fv(P.u("d"), D); gl.uniform4fv(P.u("pin"), pin); gl.uniform1f(P.u("time"), this.t); gl.uniform1f(P.u("flow"), this.flow); gl.uniform1f(P.u("thick"), this.o.thick); return P; };
     use(this.ps, this.bs, 3); gl.drawArrays(gl.TRIANGLE_STRIP, 0, this.nv);
     const B = use(this.pb, this.bb, 2), spot = (x, y, r, seed, col, a) => { gl.uniform4f(B.u("o"), x, y, r, seed); gl.uniform4f(B.u("col"), ...col, a); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
-    const CO = dark ? [[0.40, 0.51, 1.0], [0.58, 0.67, 0.56], [0.74, 0.33, 0.26], [0.57, 0.64, 0.72]] : [[0.12, 0.20, 0.90], [0.33, 0.44, 0.33], [0.62, 0.2, 0.16], [0.3, 0.37, 0.49]];
+    const CO = dark ? [[0.68, 0.43, 1.0], [0.58, 0.67, 0.56], [0.74, 0.33, 0.26], [0.57, 0.64, 0.72]] : [[0.42, 0.10, 0.84], [0.33, 0.44, 0.33], [0.62, 0.2, 0.16], [0.3, 0.37, 0.49]];
     this.beads.slice(0, 24).forEach((q) => spot(q.x * W, 0.5 + this.at(q.x) + q.y * this.o.thick, q.r * 1.3, q.x, CO[q.c & 3], 0.95));
     for (const [x, a] of this.pins) if (a > 0.01) { const y = 0.5 + this.at(x), g = this.o.thick * 0.40 + 0.02; spot(x * W, y + g, 0.014, 0.3, ink, a); spot(x * W, y - g, 0.014, 0.7, ink, a); }
   }

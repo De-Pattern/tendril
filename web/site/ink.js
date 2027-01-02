@@ -3,7 +3,7 @@
 // The phone's other pictures, in pen and ink. Cloth: a sheet of threads with a round weight (the seed) rolling on it and a
 // loop under each corner; tone is stippled and hatched, each dot with its own fixed place, so dots come and go but never crawl.
 const rnd = (() => { let a = 7; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();
-export const colours = (dark) => dark ? { ink: "#ece6da", hot: "#6682ff", bg: "#161515" } : { ink: "#1d1b19", hot: "#2238e2", bg: "#f0ece3" };
+export const colours = (dark) => dark ? { ink: "#ece6da", hot: "#ac72ff", bg: "#161515" } : { ink: "#1d1b19", hot: "#6c1ad4", bg: "#f0ece3" };
 // dots a little apart from one another (the best of a few throws), each with the tone at which it appears
 const DOTS = (() => { const n = 7000, g = 84, cell = new Map(), out = []; for (let i = 0; i < n; i++) { let best = null, far = -1; for (let k = 0; k < 4; k++) { const x = rnd(), y = rnd(), cx = x * g | 0, cy = y * g | 0; let d = 1; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const q of cell.get((cx + a) * 1000 + cy + b) || []) d = Math.min(d, (q[0] - x) ** 2 + (q[1] - y) ** 2); if (d > far) { far = d; best = [x, y, cx * 1000 + cy]; } } const p = [best[0], best[1], (i + .5) / n, .7 + rnd() * .7]; (cell.get(best[2]) || cell.set(best[2], []).get(best[2])).push(p); out.push(p); } return out; })();
 const FIGS = Array.from({ length: 58 * 58 }, (_, i) => [(i % 58 + .5) / 58, ((i / 58 | 0) + .5) / 58, rnd(), i * 7 + (i / 58 | 0) * 3]);

@@ -11,7 +11,7 @@ static float sc_t;
 
 static void theme(void)
 {
-    static const col_t LD[4] = {{92, 122, 255}, {172, 176, 164}, {184, 166, 152}, {160, 168, 178}}, LL[4] = {{34, 56, 226}, {92, 100, 86}, {122, 96, 80}, {84, 94, 108}};
+    static const col_t LD[4] = {{168, 104, 255}, {172, 176, 164}, {184, 166, 152}, {160, 168, 178}}, LL[4] = {{108, 26, 212}, {92, 100, 86}, {122, 96, 80}, {84, 94, 108}};
     int i, l = gs.g[G_LIGHT];
     for (i = 0; i < 4; i++) TH.loop[i] = l ? LL[i] : LD[i];
     TH.rec = l ? (col_t){204, 34, 30} : (col_t){255, 66, 54};
@@ -453,14 +453,14 @@ static void header(void)
     if (sc_y0 > 28) return;
     if (plat_ms() < ui.msg_until) { label(14, 9, &FONT_S, ui.msg[0], TH.ink); label(14 + text_w(&FONT_S, ui.msg[0]) + 7, 9, &FONT_S, ui.msg[1], TH.dim); }
     else { label(14, 9, &FONT_S, PAGE[ui.page].name, TH.ink); label(14 + text_w(&FONT_S, PAGE[ui.page].name) + 8, 9, &FONT_S, pname, TH.dim); }
-    if (b >= 0) {                                 /* the battery: three strokes, as many full ones as it has left; blue on USB power, red when nearly empty */
+    if (b >= 0) {                                 /* the battery: three strokes, as many full ones as it has left; purple on USB power, red when nearly empty */
         col_t c = b == 4 ? TH.loop[0] : b == 0 ? TH.rec : TH.ink;
         for (i = 0; i < 3; i++) { int f = i < (b == 4 ? 3 : b) || (b == 0 && i == 0 && (plat_ms() >> 9 & 1u)); pen((float)(x + 4 * i), f ? 12 : 20, (float)(x + 4 * i), 22, f ? 0.5f : 0.1f, c, f ? 250 : 150); }
         x -= 13;
     }
     if (gs.g[G_BLE] == 2 ? bt_in_state() >= BT_IN_CONNECTED : gs.g[G_BLE] && plat_ble_connected()) { arc((float)x, 17, 3.4f, 1, 0.05f, 0.4f, 0, 0, 0.3f, TH.ink, 240); spot((float)x, 17, 0.8f, TH.ink, 250); x -= 13; }
     if (td_frozen()) { pen((float)x - 2, 13, (float)x - 2, 22, 0.4f, TH.ink, 240); pen((float)x + 2, 13, (float)x + 2, 22, 0.4f, TH.ink, 240); x -= 13; }
-    if (mo_rec || mo_count()) {                   /* blue, a wave: the knobs, being recorded (it blinks) or looping */
+    if (mo_rec || mo_count()) {                   /* purple, a wave: the knobs, being recorded (it blinks) or looping */
         int a = mo_rec && (plat_ms() >> 7 & 1u) ? 70 : 256;
         for (i = -5; i < 5; i++) pen((float)x + (float)i, 17 - 3.6f * td_sin((float)i * 0.1f), (float)x + (float)i + 1, 17 - 3.6f * td_sin((float)(i + 1) * 0.1f), mo_rec ? 0.7f : 0.3f, TH.loop[0], a);
         x -= 16;
