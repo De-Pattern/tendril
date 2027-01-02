@@ -68,3 +68,9 @@ The hatched stems of this morning were not wanted: back to the first strands and
   place needed SAVE and a key, which nobody could guess. Turning PRESETS shows the same list.
 - **Recording**: the CLAY page says HELD, WAITING FOR SOUND or RECORDING with the seconds, and a red line grows from the right over the new part.
 - What SEL and REC do is unchanged; De-Pattern is to be asked first.
+
+## 0.3 published as a test version
+
+- De-Pattern said to publish it. The install page installs 0.3 and says it is a test version; on GitHub it is a pre-release, and 0.2 stays the
+  latest full release, which the hub is reviewing.
+- Once 0.3 has been played on a real FM-1: empty `TEST` in tools/site.py, the front page's button and the README's line, and make v0.3 a full release.

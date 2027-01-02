@@ -5,6 +5,8 @@
 Granular firmware for the M-VAVE FM-1. Whatever plays into it becomes a cord between two knobs: pull it, knead it,
 freeze it, let it spring back. Four loops of different lengths read it and pull at one another.
 
+**0.3 is out as a test version**: it passes its tests in the simulator and has not yet been played on a real FM-1.
+
 **Status: 0.2 runs on a real FM-1.** It was installed from the stock firmware, replaced by Ligature and installed again, and
 played with no clicks, dropouts or crashes; saved patches stayed after switching off, and sound in worked. Battery life has not
 been measured. Sound from one FM-1 into another works: Ravel, unchanged, on the oldest FM-1, into Tendril.

@@ -5,6 +5,8 @@ whose tested installer and firmware files are taken as they are."""
 import re, shutil, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]; emu, shots, out = map(Path, sys.argv[1:4]); base = ROOT / "platform/fm1-base/web"
+# said on the install page until this version has been played on a real FM-1; then ""
+TEST = '<p class="backup"><b>0.3 is a test version.</b> It passes its tests in the simulator and has not yet been played on a real FM-1. <a href="https://github.com/De-Pattern/tendril/releases/tag/v0.2">0.2</a> is the one that has.</p>'
 if out.exists(): shutil.rmtree(out)
 shutil.copytree(ROOT / "web/site", out); shutil.copy(emu / "app.wasm", out / "play/app.wasm"); shutil.copy(base / "fm1panel.js", out / "panel.js")
 shutil.copytree(base / "fonts", out / "fonts"); (out / "img").mkdir(); (out / ".nojekyll").write_text("")
@@ -22,5 +24,6 @@ h1 { font-size: clamp(2.2rem, 5vw, 3.1rem); font-weight: 500; letter-spacing: -.
 main button:not(.lang):not(.plain):not(.round) { background: var(--accent); color: var(--on-accent); font-weight: 600; } .backup { border: 0; border-left: 3px solid var(--accent); border-radius: 0; padding: .2rem 0 .2rem 1rem; } nav .round { background: linear-gradient(var(--card), var(--bg2)) !important; color: var(--ink) !important; } .lang { box-shadow: none; } hr { border: 0; border-top: 1px solid var(--line); }
 </style></head>"""
     p = out / "install/index.html"; h = p.read_text(encoding="utf-8"); h = h.replace("<style>", '<link rel="stylesheet" href="../style.css"><style>', 1).replace("</head>", dress, 1)
-    h = h.replace("<body", '<body data-page="install"', 1).replace("</body>", '<script type="module" src="../page.js"></script></body>', 1); p.write_text(h, encoding="utf-8")
+    h = h.replace("<body", '<body data-page="install"', 1).replace("</body>", '<script type="module" src="../page.js"></script></body>', 1)
+    assert "<h1>Install TENDRIL</h1>" in h; h = h.replace("<h1>Install TENDRIL</h1>", "<h1>Install TENDRIL</h1>" + TEST, 1); p.write_text(h, encoding="utf-8")
 print("site:", out, sum(f.stat().st_size for f in out.rglob("*") if f.is_file()) // 1024, "KB")
