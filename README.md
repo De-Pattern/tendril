@@ -10,7 +10,7 @@ the simulator. Speed, battery life and the Bluetooth link are unknown until some
 
 - **Sound in** over USB from a computer, over Bluetooth from a phone, from a powered USB sound card, or from six seeds
   made in code
-- **Two hands**: LEFT and RIGHT drag the sound, GIVE decides whether it springs back
+- **Two hands**: LEFT and RIGHT knead time and spectrum, TAPE lets them bend speed and pitch, GIVE decides whether it springs back
 - **Four loops** that change one another's timing, loudness and place, grain by grain
 - **Five gestures** on the keys: flutter, swell, bite, rattle, growl
 - **After the grains**: WATER (resonators), VOCKEYS (vocoder), SPECTRA (resynthesis), SPACE

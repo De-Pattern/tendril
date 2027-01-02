@@ -16,7 +16,7 @@ if len(sys.argv) > 4:
         if (s / d).is_dir(): shutil.copytree(s / d, out / d)
     # the tested installer, its code as it is, in the site's paper and type
     dress = """<link rel="icon" href="../favicon.ico"><style>
-:root, :root[data-theme] { --fg: var(--ink); --accent: var(--hot); --on-accent: #fff; --focus: var(--hot); } :root[data-theme=dark] { --on-accent: #1d120a; }
+:root, :root[data-theme] { --fg: var(--ink); --accent: var(--hot); --on-accent: #fff; --focus: var(--hot); } :root[data-theme=dark] { --on-accent: #0d0f1e; }
 body { background: var(--paper), linear-gradient(var(--bg), var(--bg2)) fixed; font: 400 1.02rem/1.6 Barlow, system-ui, sans-serif; } main { max-width: 620px; padding-top: 2.4rem; } footer { max-width: 620px; }
 h1 { font-size: clamp(2.2rem, 5vw, 3.1rem); font-weight: 500; letter-spacing: -.02em; line-height: 1.1; } h2 { font-size: 1.35rem; font-weight: 500; } .small { font-size: .92rem; }
 main button:not(.lang):not(.plain):not(.round) { background: var(--accent); color: var(--on-accent); font-weight: 600; } .backup { border: 0; border-left: 3px solid var(--accent); border-radius: 0; padding: .2rem 0 .2rem 1rem; } nav .round { background: linear-gradient(var(--card), var(--bg2)) !important; color: var(--ink) !important; } .lang { box-shadow: none; } hr { border: 0; border-top: 1px solid var(--line); }

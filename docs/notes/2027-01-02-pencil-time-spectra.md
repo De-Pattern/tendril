@@ -14,3 +14,14 @@ The hatched stems of this morning were not wanted: back to the first strands and
 - P_HUE, P_WRIP and P_SWARP are at the end of the table. The patch record grew, so patches kept by a 0.1 build are not read.
 - Checked: engine tests, all six simulator scripts. Patch levels within 1.5 dB of before. PC time +9 % for the whole CLAY page.
 - To do once the look and sound are approved: film, thumbnail, collage, new installer.
+
+## Later the same day: TAPE, and version 0.2
+
+- **TAPE** (P_TAPE, CC 28, CLAY row 2): how much the hands bend speed and pitch. At 0 the new hands; at full the first version's
+  exactly (no band, no hurry, loops not slowed); a mix between. Measured against the old engine with the same hands: spread 173 Hz,
+  the old one 170, without TAPE 18. SIZE, which was there, is on GRAIN.
+- Patches now keep 128 places for parameters, so later knobs do not make kept patches unreadable. 0.1 patches are not read.
+- The patch page shows the late parameters in their own groups. Brown is gone from the site's styles too.
+- 0.2 built by CI run 53283642647: free 9 KB of RAM with 8 KB kept spare. Engine tests, six simulator scripts: all pass.
+- Film recorded again and drawn again; thumbnail shows the tendril; the collage has sixteen screens.
+- Still never run on a real FM-1.
