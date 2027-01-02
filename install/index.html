@@ -66,7 +66,7 @@ main button:not(.lang):not(.plain):not(.round) { background: var(--accent); colo
 <body data-page="install">
 <main>
   <button type="button" class="lang" id="lang" lang="ja">日本語</button>
-  <h1>Install TENDRIL</h1>
+  <h1>Install TENDRIL</h1><p class="backup"><b>0.3 is a test version.</b> It passes its tests in the simulator and has not yet been played on a real FM-1. <a href="https://github.com/De-Pattern/tendril/releases/tag/v0.2">0.2</a> is the one that has.</p>
   <p data-t="intro">Connect the FM-1 by USB, then press Install. It works in Chrome or Edge; the browser asks once to allow MIDI: allow it.</p>
   <p data-t="warn">Do not unplug the USB cable while writing.</p>
   <p class="small" data-t="direct"></p>
@@ -1123,7 +1123,7 @@ const log = (t) => {
   if (atEnd) el.scrollTop = el.scrollHeight;
 };
 let image = null, boot = null, res = null;
-const meta = {"version": "0.2", "product": "FM-1_07000200", "pkg": "../firmware/tendril-0.2.fwsc", "backup": false, "res": null, "boot": {"pkg": "../firmware/m-bootloader-2.4.fwsc", "version": "2.4", "sha256": "28fb1336dbff22882f545169d57afbb5a732eeb6268331aaa444f1c657b286d3"}};
+const meta = {"version": "0.3", "product": "FM-1_07000300", "pkg": "../firmware/tendril-0.3.fwsc", "backup": false, "res": null, "boot": {"pkg": "../firmware/m-bootloader-2.4.fwsc", "version": "2.4", "sha256": "28fb1336dbff22882f545169d57afbb5a732eeb6268331aaa444f1c657b286d3"}};
 /* the firmware's own steps around an install (its site's install_app script, or none): before(midi, ui) runs before
    anything is written, may ask (ui.ask) and returns its state, or false to stop there; after(midi, ui, state) once
    the new firmware has started (it waits for it itself). A failure in after is said, the install stays done */
