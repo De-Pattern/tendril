@@ -127,7 +127,8 @@ static void arc(float cx, float cy, float R, float sq, float a, float len, float
  * so a pull runs through the bundle and settles; they draw together where a hand holds them */
 #define LAGS 4
 static struct { float c, r, tw; } FB[240];
-static float LC[LAGS][240], lagn[LAGS][TD_NODES];
+static int16_t LC[LAGS][240];                     /* in 1/32 of a pixel */
+static float lagn[LAGS][TD_NODES];
 static uint8_t pk[240];
 static float soft[240];
 static void fibre_shape(float cy, float thick, float bend)
@@ -146,12 +147,12 @@ static void fibre_shape(float cy, float thick, float bend)
         if (i > TD_NODES - 2) i = TD_NODES - 2;
         q -= (float)i; g = 1 - q; i0 = i ? i - 1 : 0; i2 = i < TD_NODES - 2 ? i + 2 : TD_NODES - 1;
         w[0] = g * g * g * (1.0f / 6); w[3] = q * q * q * (1.0f / 6); w[1] = (3 * q * q * q - 6 * q * q + 4) * (1.0f / 6); w[2] = 1 - w[0] - w[1] - w[3];   /* (a curve with no corners) */
-        for (h = 0; h < LAGS; h++) { const float *n = lagn[h]; LC[h][x] = cy - bend * (w[0] * n[i0] + w[1] * n[i] + w[2] * n[i + 1] + w[3] * n[i2]) + (1.5f + 1.5f * (float)h) * td_sin(u * (0.8f + 0.23f * (float)h) + sc_t * (0.05f + 0.017f * (float)h)); }
+        for (h = 0; h < LAGS; h++) { const float *n = lagn[h]; LC[h][x] = (int16_t)(32.0f * (cy - bend * (w[0] * n[i0] + w[1] * n[i] + w[2] * n[i + 1] + w[3] * n[i2]) + (1.5f + 1.5f * (float)h) * td_sin(u * (0.8f + 0.23f * (float)h) + sc_t * (0.05f + 0.017f * (float)h)))); }
         d = lagn[1][i] + q * (lagn[1][i + 1] - lagn[1][i]);
         s = (lagn[1][i + 1] - lagn[1][i]) * (float)(TD_NODES - 1);                  /* stretched or squeezed here */
         r = thick * (0.30f + 0.85f * soft[x] * (1.0f / 255.0f)) * (1 - 0.16f * td_max(-1.2f, td_min(1.6f, s)));
         for (h = 0; h < 2; h++) { float k = 1 - ab(u - v->hand[h]) / 0.13f; if (k > 0) r *= 1 - 0.80f * k * k * (3 - 2 * k); }
-        FB[x].c = LC[1][x]; FB[x].r = td_max(1.6f, r);
+        FB[x].c = (float)LC[1][x] * (1.0f / 32); FB[x].r = td_max(1.6f, r);
         FB[x].tw = u * 1.5f + d * 1.6f + flow;
     }
 }
@@ -184,7 +185,7 @@ static void fibre_draw(int xa, int xb, col_t c)
     int j, x, y;
     if (!sc_y0) { uint32_t now = plat_ms(); if (!fz) pen_t += td_min(0.1f, (float)(now - pen_at) * 0.001f); pen_at = now; }
     for (x = xa; x < xb; x++) {
-        float y0 = LC[2][x] + FB[x].r * 0.5f, len = 12 + FB[x].r * 0.9f, il = 1.0f / len;
+        float y0 = (float)LC[2][x] * (1.0f / 32) + FB[x].r * 0.5f, len = 12 + FB[x].r * 0.9f, il = 1.0f / len;
         for (y = (int)y0 < sc_y0 ? sc_y0 : (int)y0; y < (int)(y0 + len) && y < sc_y0 + sc_h; y++) {
             int h = 2 * x + y, id = h / 9;
             float q = 1 - ((float)y - y0) * il;
@@ -193,14 +194,14 @@ static void fibre_draw(int xa, int xb, col_t c)
     }
     for (j = 0; j < STRANDS; j++) {
         const float ph = (float)j * (1.0f / STRANDS), k1 = 0.55f + 0.9f * nz(j * 31 + 7), out = (j % 5 == 0 ? 1.35f : 0.35f + 0.65f * nz(j * 17 + 3));
-        const float *a0 = LC[j % LAGS], *a1 = LC[(j + 1) % LAGS];
+        const int16_t *a0 = LC[j % LAGS], *a1 = LC[(j + 1) % LAGS];
         const float mx = (float)(j & 7) * (1.0f / 8), dr = sc_t * (0.008f + 0.003f * (float)(j % 7)), len = 0.010f + 0.012f * nz(j * 23 + 5), from = 8 * nz(j * 41);
         const col_t q = j % 9 == 4 ? TH.loop[0] : c;
         float py = 0;
         for (x = xa; x < xb; x++) {
             float r = FB[x].r, t = ph + FB[x].tw * k1 + dr, f = (float)x * len + from, yy, sl, w, z, pr, e, rn;
             int i = (int)f, again;
-            yy = a0[x] + mx * (a1[x] - a0[x]) + r * out * td_sin(t);
+            yy = ((float)a0[x] + mx * (float)(a1[x] - a0[x])) * (1.0f / 32) + r * out * td_sin(t);
             sl = x > xa ? ab(yy - py) : 0; py = yy;
             if (yy + 9 + sl < (float)sc_y0 || yy - 9 - sl > (float)(sc_y0 + sc_h)) continue;
             f -= (float)i;
@@ -266,7 +267,7 @@ static void pod_shape(void)
         float t = (float)x < pkx ? ((float)x - 24) / (pkx - 24) : (216 - (float)x) / (216 - pkx), h;
         t = td_min(1, t * (1 + 1.6f * (1 - ab(2 * a - 1)))); h = t * t * (3 - 2 * t);
         FB[x].c = 120; FB[x].r = 1.5f + h * (16 + 20 * (float)eff[P_DENS] / 127.0f);
-        FB[x].tw = ((float)x - 120) * (0.016f - 0.011f * (float)eff[P_SIZE] / 127.0f) + turn; { int h; for (h = 0; h < LAGS; h++) LC[h][x] = 120; }
+        FB[x].tw = ((float)x - 120) * (0.016f - 0.011f * (float)eff[P_SIZE] / 127.0f) + turn; { int h; for (h = 0; h < LAGS; h++) LC[h][x] = 120 * 32; }
     }
 }
 static void pic_grain(void)
