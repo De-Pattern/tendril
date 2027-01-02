@@ -7,7 +7,7 @@
 .hit { position: absolute; touch-action: none; border-radius: 12px; cursor: pointer; } .hit.knob { border-radius: 50%; cursor: ns-resize; }
 #panel .keyface.white { fill: url(#kw); } #panel .keyface.black { fill: url(#kb); } #panel .btnface { fill: url(#bt); stroke: #0009; } #panel .knobface { fill: url(#kn); stroke: #0008; }
 #panel > rect:first-of-type { fill: url(#bd); stroke: #fff2; stroke-width: 2; }
-#panel .dim .btnface { fill: #5d4a3c; } #panel .dim .keyface { fill: #e2c6ac; } #panel .lit .btnface { fill: #e6995a; filter: drop-shadow(0 0 7px #e6995a); } #panel .lit .keyface.white, #panel .lit .keyface.black { fill: #efa15d; filter: drop-shadow(0 0 9px #e6995a); } #panel .lit text.btn { fill: #2a140a; }
+#panel .dim .btnface { fill: #4c4d52; } #panel .dim .keyface { fill: #dcd8cf; } #panel .lit .btnface { fill: #f4eee2; filter: drop-shadow(0 0 7px #f4eee2); } #panel .lit .keyface.white, #panel .lit .keyface.black { fill: #ffffff; filter: drop-shadow(0 0 9px #f4eee2); } #panel .lit text.btn { fill: #161517; }
 #panel .held .keyface, #panel .held .btnface { transform: translateY(2px); filter: brightness(.86); }
 .on { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 42%, transparent); border-radius: 4.4cqw; } .on button { font-size: 1.15rem; padding: .9rem 2rem; }
 .bar { display: flex; flex-wrap: wrap; gap: .8rem 1.1rem; align-items: center; justify-content: center; margin: 2.2rem auto 0; max-width: 1060px; } #st { flex-basis: 100%; text-align: center; min-height: 1.5em; }
@@ -24,7 +24,7 @@
 <div class="bar"><span id="st" role="status" class="dim">The real firmware, running in this page.</span>
 <button id="mic" type="button" disabled>Feed it your microphone</button><button id="file" type="button" disabled>Feed it a sound file</button><input id="pick" type="file" accept="audio/*" hidden><button id="midi" type="button" disabled>Use a MIDI keyboard</button><button id="zero" type="button">Forget everything</button></div>
 <section class="how"><div><h2>Two hands</h2><p>Knobs 1 and 2 hold the cord. Drag one up or down, then both. Press SEL to freeze it, or hold SEL to freeze it for a moment.</p></div>
-<div><h2>Motion</h2><p>Press REC, move any knob, press REC again. The movement loops. Hold REC and turn that knob to let it go; REC and SAVE together clear them all.</p></div>
+<div><h2>Recording</h2><p>Tap REC to record sound into the cord, and tap it again to keep it. Hold REC and move a knob to loop the movement. Hold SAVE and turn that knob to stop it; REC and SAVE together stop them all.</p></div>
 <div><h2>From the keyboard</h2><p>Q to I and A to K play the white keys. Space freezes, P runs the sequencer, and shift-click holds a key down.</p></div></section></main>
 <script type="module" src="../page.js"></script><script type="module">
 import { fm1Panel, PANEL_WHITE_K as WK, PANEL_BTN as B } from "../panel.js";

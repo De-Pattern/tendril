@@ -50,7 +50,7 @@ export const PARAMS = [
   {"n":"TWINE","lo":0,"hi":4,"def":0,"fmt":3,"cc":83,"list":["RING","PAIRS","ROOT","KNOT","PREY"]},
   {"n":"X","lo":0,"hi":127,"def":64,"fmt":0,"cc":12},
   {"n":"Y","lo":0,"hi":127,"def":64,"fmt":0,"cc":13},
-  {"n":"SEED","lo":0,"hi":127,"def":0,"fmt":0,"cc":84},
+  {"n":"ROLL","lo":0,"hi":127,"def":0,"fmt":0,"cc":84},
   {"n":"PATH","lo":0,"hi":127,"def":0,"fmt":0,"cc":85},
   {"n":"DRAG","lo":0,"hi":127,"def":0,"fmt":0,"cc":86},
   {"n":"FLUTTER","lo":0,"hi":127,"def":0,"fmt":0,"cc":102},
@@ -101,5 +101,9 @@ export const PARAMS = [
   {"n":"LOWEST","lo":24,"hi":84,"def":48,"fmt":9,"cc":0},
   {"n":"BIT TO","lo":0,"hi":4,"def":0,"fmt":3,"cc":0,"list":["NOTES","BITE","FREEZE","CELLS","HANDS"]},
   {"n":"TEMPO","lo":40,"hi":240,"def":96,"fmt":10,"cc":0},
+  {"n":"SPECTRA","lo":0,"hi":127,"def":84,"fmt":0,"cc":25},
+  {"n":"RIPPLE","lo":0,"hi":127,"def":60,"fmt":0,"cc":26},
+  {"n":"WARP","lo":-64,"hi":63,"def":0,"fmt":1,"cc":27},
+  {"n":"TAPE","lo":0,"hi":127,"def":0,"fmt":0,"cc":28},
 ];
-export const ID = {P_HANDL:0,P_L0:12,P_SIZE:36,P_TWPHASE:44,P_X:48,P_FLUTTER:53,P_GATE:58,P_WMIX:62,P_VMIX:68,P_SMIX:72,P_DRIVE:77,P_DRY:82,P_SQMODE:85,P_N:101,P_SEED:10,P_RMIX:79,};
+export const ID = {P_HANDL:0,P_L0:12,P_SIZE:36,P_TWPHASE:44,P_X:48,P_FLUTTER:53,P_GATE:58,P_WMIX:62,P_VMIX:68,P_SMIX:72,P_DRIVE:77,P_DRY:82,P_SQMODE:85,P_N:105,P_SEED:10,P_RMIX:79,P_HUE:101,P_WRIP:102,P_SWARP:103,P_TAPE:104,P_TEMPO:100,};
