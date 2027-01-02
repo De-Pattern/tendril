@@ -30,3 +30,13 @@ The hatched stems of this morning were not wanted: back to the first strands and
 - **0.2 published** (pre-release, site, installer, film). CI run 53285928954, free RAM 9068 B. Waiting for the first test on a real FM-1, then The Firmware Hub.
 - **First test on a real FM-1, by De-Pattern, 2 January 2027**: installed from stock; Ligature over it, Tendril again; no clicks, dropouts or crashes; patches kept over power-off; sound in (Bluetooth or USB) worked. 0.2 becomes a full release and goes to The Firmware Hub.
 - **Sent to The Firmware Hub** on 2 January 2027, 10:58 by the hub's clock. Its check starts when De-Pattern opens the mailed link; `verify` is in fmhub.json.
+
+## SPECTRA, more musical (after 0.2)
+
+- De-Pattern, after playing it: "i still think that Spectra could be more musical" (the FX page's SPECTRA).
+- Measured first, with one four-chord song: of what it sang, 7 to 67 % was an overtone of the chord, and tones chased the sound.
+- First try, every sine pulled to its nearest note: 32 to 92 %, and they still wandered. Dropped.
+- Now **a voice keeps one note and swells there**; the sound moves from voice to voice. Weak partials beside a strong one are left
+  out, they were only roughness. A long SLIDE leads each voice to its nearest note of the next chord. 95 to 100 %.
+- **TUNE** (default 110) and **NOTES** (KEYS, ALL 12, MAJOR, MINOR, PENTA, MINOR 5, FIFTHS, OCTAVES) on the page's second row, CC 29 and 30.
+  TUNE 0 is the old way. Patches from 0.2 load, with TUNE at 110.

@@ -10,7 +10,7 @@ Written = code exists and its test passes. Planned = not written yet.
 - TWINE: loops pull each other's phase (PULL), gain (SHADE, decided per grain) and place (LEAN), in five patterns.
 - PATH: a seed rolls between the four loops, thrown or along up to 16 points.
 - Gestures: FLUTTER, SWELL, BITE, RATTLE, GROWL.
-- After the grains, at half rate: VOCKEYS, SPECTRA (16 partials from a 512-point FFT), WATER, SPACE.
+- After the grains, at half rate: VOCKEYS, SPECTRA (24 partials from a 1024-point FFT, drawn to the chord or a scale), WATER, SPACE.
 - SEEDS: six built-in sounds, so it plays with no input.
 
 ## Look (written)

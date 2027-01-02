@@ -1,0 +1,19 @@
+# SPECTRA in tune: the second row, a chord, a scale
+wait 1500
+spin PRESET 5
+wait 1500
+tap FX
+wait 200
+tap FX
+wait 200
+tap FX
+wait 300
+spin SELECT 1
+key 0 down 100 0
+key 4 down 100 0
+key 7 down 100 0
+wait 1500
+shot spec-keys.png
+turn K4 2
+wait 300
+shot spec-major.png

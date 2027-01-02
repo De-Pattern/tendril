@@ -565,9 +565,50 @@ static void vockeys(float *io, int h)              /* twelve bands of the sound,
 
 /* SPECTRA: the strongest partials found in the sound, sung again by a choir of sines. A sine keeps its partial from one look
  * to the next (the nearest in pitch), so it swells and glides and never hops. WARP moves the overtones apart or together;
- * so do the hands. What is too high or too brief to be a partial stays as breath */
+ * so do the hands. What is too high or too brief to be a partial stays as breath.
+ * TUNE draws every sine to a note: with NOTES at KEYS, to the nearest overtone of the chord you play (or played last), else to
+ * a scale on its lowest note. Before any key is played, on the note the sound itself leans on */
 #define FN 1024
-static struct { int16_t hist[FN]; float re[FN], im[FN], hz[TD_PARTIALS], amp[TD_PARTIALS], thz[TD_PARTIALS], tamp[TD_PARTIALS], ph[TD_PARTIALS], inc[TD_PARTIALS], f0, pw, mk, air; int at, stage; } F;
+static struct { int16_t hist[FN]; float re[FN], im[FN], hz[TD_PARTIALS], amp[TD_PARTIALS], thz[TD_PARTIALS], tamp[TD_PARTIALS], ph[TD_PARTIALS], inc[TD_PARTIALS], nt[TD_PARTIALS], tg[TD_PARTIALS], lg[TD_PARTIALS], chroma[12], chord[TD_NOTES], f0, pw, mk, air; int at, stage, nch, root, key; uint8_t age[TD_PARTIALS]; } F;
+INL float lg2(float x)                            /* octaves, to a hundredth of a cent */
+{
+    union { float f; uint32_t u; } v; float e, t;
+    v.f = x; e = (float)((int)(v.u >> 23) - 127); v.u = (v.u & 0x7FFFFFu) | 0x3F800000u;
+    t = (v.f - 1.41421356f) / (v.f + 1.41421356f);
+    return e + 0.5f + t * (2.88539f + t * t * (0.961797f + 0.577f * t * t));
+}
+/* the chord as it was last played: fingers lifted one by one do not take it apart */
+static void chord_now(void)
+{
+    int i, j, n = 0, fresh = 0;
+    for (i = 0; i < TD_NOTES; i++) if (S.note[i].held) { n++; for (j = 0; j < F.nch; j++) if (F.chord[j] == S.note[i].note) break; fresh |= j == F.nch; }
+    if (!n || !fresh) return;
+    for (i = F.nch = 0; i < TD_NOTES; i++) if (S.note[i].held) F.chord[F.nch++] = S.note[i].note;
+    for (i = 1, j = 0; i < F.nch; i++) if (F.chord[i] < F.chord[j]) j = i;
+    F.root = (int)F.chord[j] % 12; F.key = -1;
+}
+/* the nearest note to o, in octaves above 1 Hz */
+static float note_near(float o)
+{
+    static const uint16_t SET[8] = {0x4A9, 0xFFF, 0xAB5, 0x5AD, 0x295, 0x4A9, 0x081, 0x001};
+    const int set = (int)V[P_SNOTES];
+    const float c0 = 3.0313597f;                   /* C-1, 8.1758 Hz */
+    float best = o, d = 9, e, q;
+    int i;
+    if (!set && F.nch) {
+        for (i = 0; i < F.nch; i++) {
+            float b = c0 + (F.chord[i] + V[P_PITCH]) * (1.0f / 12.0f), r = o - b;
+            if (r < 0) q = b + (float)(int)(r - 0.5f);                       /* under the note: its octaves */
+            else { int h = (int)(ex2(r) + 0.5f), s = h <= 8 ? 1 : h <= 16 ? 2 : h <= 32 ? 4 : 8; h = (h + s / 2) / s * s; q = b + lg2((float)h); }
+            e = absf(q - o); if (e < d) { d = e; best = q; }
+        }
+    } else {
+        float s = (o - c0) * 12.0f - V[P_PITCH];
+        int m = (int)(s + 0.5f), k;
+        for (k = m - 6; k <= m + 6; k++) if (SET[set] >> ((k - F.root + 120) % 12) & 1) { e = absf((float)k - s); if (e < d) { d = e; best = c0 + ((float)k + V[P_PITCH]) * (1.0f / 12.0f); } }
+    }
+    return best;
+}
 static void fft_pass(float *re, float *im, int len)
 {
     const int half = len >> 1, st = 1024 / len;
@@ -577,7 +618,7 @@ static void fft_pass(float *re, float *im, int len)
         for (i = k; i < FN; i += len) { int q = i + half; float a = re[q] * wr - im[q] * wi, b = re[q] * wi + im[q] * wr; re[q] = re[i] - a; im[q] = im[i] - b; re[i] += a; im[i] += b; }
     }
 }
-static void partials(int focus, int glide)
+static void partials(int focus, int glide, float tune, float tr, float warp)
 {
     float pf[TD_PARTIALS], pm[TD_PARTIALS], top = 0, *m = F.re;
     uint8_t used[TD_PARTIALS], got[TD_PARTIALS];
@@ -592,24 +633,43 @@ static void partials(int focus, int glide)
         pm[k] = m[i]; pf[k] = (float)i;
     }
     for (k = 0; k < TD_PARTIALS; k++) used[k] = got[k] = 0;
+    k = ((int)V[P_SNOTES] * 64 + (int)V[P_PITCH] + 32) * 12 + F.root;
+    if (k != F.key) { F.key = k; for (k = 0; k < TD_PARTIALS; k++) if (F.nt[k] > 0 && absf(note_near(F.nt[k]) - F.nt[k]) > 0.006f) F.nt[k] = 0; }   /* another chord: notes it lacks fade where they are */
     for (i = 0; i < n; i++) {
         int b = (int)pf[i], best = -1;
         float a = rootf(m[b - 1]), c = rootf(m[b + 1]), y = rootf(pm[i]), d, near;
         pf[i] = ((float)b + clampf(0.5f * (a - c) / (a - 2 * y + c - 1e-9f), -0.5f, 0.5f)) * (HR / FN); pm[i] = y * (4.0f / FN);
+        for (k = 0; k < i; k++) if (pm[k] > 2.0f * pm[i] && absf(pf[k] - pf[i]) < maxf(40.0f, 0.07f * pf[k])) pm[i] = 0;   /* in the shadow of a stronger one it is only roughness */
+        if (pm[i] <= 0) { got[i] = 1; continue; }
+        if (!F.nch) F.chroma[((int)((lg2(pf[i]) - 3.0313597f) * 12.0f + 0.5f) + 1200) % 12] += pm[i];
+        if (tune > 0) {                            /* a voice keeps one note and swells there; the sound moves from voice to voice */
+            float o = lg2(maxf(25.0f, pf[i] * tr + (pf[i] - F.f0) * tr * warp)), t = note_near(o), e;
+            for (k = 0, near = absf(t - o) + 0.02f; k < TD_PARTIALS; k++) if (F.nt[k] > 0 && (F.amp[k] > 0.002f || used[k]) && (e = absf(F.nt[k] - o)) < near) { near = e; best = k; }
+            if (best < 0 && glide) for (k = 0, d = 0.45f; k < TD_PARTIALS; k++) if (!used[k] && F.nt[k] <= 0 && F.amp[k] > 0.002f && (e = absf(F.lg[k] - t)) < d) { d = e; best = k; }  /* a long SLIDE: a voice the last chord left goes to its nearest new note */
+            if (best < 0) for (k = 0, d = 0.004f; k < TD_PARTIALS; k++) if (!used[k] && F.amp[k] < d) { d = F.amp[k]; best = k; }
+            got[i] = 1;
+            if (best < 0) continue;
+            if (used[best]) { F.tamp[best] = rootf(F.tamp[best] * F.tamp[best] + pm[i] * pm[i]); continue; }
+            used[best] = 1; F.thz[best] = pf[i];
+            if (absf(F.nt[best] - o) > near) { F.nt[best] = t; F.age[best] = 0; } else if (F.age[best] < 9) F.age[best]++;
+            F.tamp[best] = pm[i]; F.tg[best] = o + tune * (F.nt[best] - o) + (float)(best % 5 - 2) * 0.0011f * tune;    /* and a cent or two apart: a slow shimmer */
+            continue;
+        }
         near = maxf(24.0f, pf[i] * 0.045f);
         for (k = 0; k < TD_PARTIALS; k++) if (!used[k] && F.tamp[k] > 0 && (d = absf(F.thz[k] - pf[i])) < near) { near = d; best = k; }
-        if (best >= 0) { used[best] = got[i] = 1; F.thz[best] = pf[i]; F.tamp[best] = pm[i]; }
+        if (best >= 0) { used[best] = got[i] = 1; F.thz[best] = pf[i]; F.tamp[best] = pm[i]; if (F.age[best] < 9) F.age[best]++; }
     }
-    for (k = 0; k < TD_PARTIALS; k++) if (!used[k]) F.tamp[k] = 0;
+    for (k = 0; k < TD_PARTIALS; k++) if (!used[k]) { F.tamp[k] = 0; F.age[k] = 0; }
     for (i = 0; i < n; i++) if (!got[i]) {         /* a new partial: a sine that has gone quiet, or with a long SLIDE any free one, gliding there */
         int best = -1;
         float q = glide ? 9.0f : 0.004f;
         for (k = 0; k < TD_PARTIALS; k++) if (!used[k] && F.amp[k] < q) { q = F.amp[k]; best = k; }
         if (best < 0) continue;
-        used[best] = 1; F.thz[best] = pf[i]; F.tamp[best] = pm[i];
+        used[best] = 1; F.thz[best] = pf[i]; F.tamp[best] = pm[i]; F.age[best] = 0;
         if (F.amp[best] < 0.004f && !(glide && F.hz[best] > 0)) F.hz[best] = pf[i];
     }
     for (k = 0, top = 1e9f; k < n; k++) if (pm[k] > 0.2f * pm[0] && pf[k] < top) top = pf[k];
+    if (!F.nch) { for (k = i = 0; k < 12; k++) { F.chroma[k] *= 0.995f; if (F.chroma[k] > F.chroma[i]) i = k; } if (F.chroma[i] > 1.4f * F.chroma[F.root]) F.root = i; }
     if (n) F.f0 = F.f0 > 0 ? F.f0 + 0.3f * (top - F.f0) : top;
 }
 static void spectra(float *io, int h)
@@ -618,7 +678,9 @@ static void spectra(float *io, int h)
     const float warp = clampf(B(P_SWARP) + U(P_HUE) * (1.0f - U(P_TAPE)) * 0.9f * (absf(S.hand[1] - S.hand[0]) - 0.5f), -1, 1) * 0.7f, ih = 1.0f / (float)h;
     const int focus = 1 + (int)(U(P_SFOCUS) * (float)(TD_PARTIALS - 1));
     float L[HALF], R[HALF], air[HALF], pw = 0, mk = 0, loud, breath;
+    const float loose = 1.0f - U(P_STUNE), tune = 1.0f - loose * loose, rise = clampf(4.0f * slide, 0.05f, 0.35f), port = clampf(6.0f * slide, 0.06f, 1.0f);
     int i, k;
+    chord_now();
     for (i = 0; i < h; i++) { F.hist[F.at] = (int16_t)(clampf(0.5f * (io[2 * i] + io[2 * i + 1]), -3.9f, 3.9f) * 8192.0f); F.at = (F.at + 1) & (FN - 1); }
     if (mix <= 0) { for (k = 0; k < TD_PARTIALS; k++) { F.amp[k] *= 0.9f; S.view.part_amp[k] = F.amp[k]; } F.stage = 0; return; }
     if (F.stage == 0) {                            /* a look takes seven blocks: none pays for all of it */
@@ -630,7 +692,7 @@ static void spectra(float *io, int h)
         }
         F.stage = 1;
     } else if (F.stage <= 5) { fft_pass(F.re, F.im, 1 << (2 * F.stage - 1)); fft_pass(F.re, F.im, 2 << (2 * F.stage - 1)); F.stage++; }
-    else { partials(focus, V[P_SSLIDE] > 80); F.stage = 0; }
+    else { partials(focus, V[P_SSLIDE] > 80, tune, tr, warp); F.stage = 0; }
     for (i = 0; i < h; i++) { float x = 0.5f * (io[2 * i] + io[2 * i + 1]); F.air += 0.55f * (x - F.air); air[i] = x - F.air; pw += x * x; L[i] = R[i] = 0; }
     for (k = 0; k < TD_PARTIALS; k++) {
         float r = F.f0 > 1 ? F.hz[k] / F.f0 : 1, even = ((int)(r + 0.5f) & 1) ? 0.0f : 1.0f, odd, a = F.amp[k], to, da, inc, di, ph = F.ph[k], pl = (k & 1) ? 0.85f : 0.4f;
@@ -638,9 +700,15 @@ static void spectra(float *io, int h)
         if (F.hz[k] <= 0) F.hz[k] = F.thz[k];
         F.hz[k] += (F.thz[k] - F.hz[k]) * slide;
         to = F.hz[k] * tr + (F.hz[k] - F.f0) * tr * warp;                    /* the first stays; the rest spread or close up */
+        if (tune > 0 && to > 25) {
+            const float o = F.tg[k] > 0 ? F.tg[k] : lg2(to);
+            F.lg[k] = a < 0.0005f || F.lg[k] <= 0 ? o : F.lg[k] + port * (o - F.lg[k]);
+            to = ex2(F.lg[k]);
+        } else F.lg[k] = F.nt[k] = F.tg[k] = 0;
+        if (slide < 0.3f && slide > 0 && F.age[k] < 1 && a < 0.0005f) odd = 0;   /* heard once is not yet a tone */
         inc = maxf(0, to) / HR;
         if (inc > 0.42f || to < 25) { inc = minf(inc, 0.42f); odd = 0; }
-        da = slide > 0 ? (F.tamp[k] * odd - a) * (F.tamp[k] * odd > a ? 0.35f : maxf(0.25f * slide, 0.012f)) * ih : 0;
+        da = slide > 0 ? (F.tamp[k] * odd - a) * (F.tamp[k] * odd > a ? rise : maxf(0.25f * slide, 0.012f)) * ih : 0;
         if (F.inc[k] <= 0 || a < 0.0005f) F.inc[k] = inc;
         di = (inc - F.inc[k]) * ih; inc = F.inc[k];
         if (a > 0.0001f || da > 0) for (i = 0; i < h; i++) { float v; a += da; inc += di; ph += inc; if (ph >= 1) ph -= 1; v = sine[(int)(ph * 1024.0f) & 1023] * a; L[i] += v * pl; R[i] += v * (1.25f - pl); }

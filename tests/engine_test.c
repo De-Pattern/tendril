@@ -47,6 +47,16 @@ int main(void) {
     for (int k = 1; k <= 10; k++) { fresh(); td_freeze(1); td_seed_begin(k); while (td_seed_step()) ; s = run(300, 0); CHECK(s.rms > 0.015 && !s.bad, "seed %s sounds (rms %.3f)", param_word(&PARAM[P_SEED], k), s.rms); }
     static const int FX[4] = {P_WMIX, P_VMIX, P_SMIX, P_RMIX};
     for (int k = 0; k < 4; k++) { fresh(); td_freeze(1); td_seed_begin(1); while (td_seed_step()) ; p[P_RMIX] = 0; s = run(300, 0); double dry = s.rms; p[FX[k]] = 127; run(150, 0); s = run(400, 0); CHECK(!s.bad && s.rms > dry * 0.3 && s.rms < dry * 3.2, "%s full: level %.3f against %.3f dry, step %.3f", PARAM[FX[k]].name, s.rms, dry, s.jump); }
+    /* SPECTRA in tune: what it sings is an overtone of the chord, or a note of the scale, and a long SLIDE still gets there */
+    for (int k = 0; k < 6; k++) { static const int CH[2][3] = {{48, 64, 67}, {53, 60, 69}}; double on = 0, all = 0; fresh(); td_freeze(1); td_seed_begin(k == 3 ? 9 : 1); while (td_seed_step()) ;
+        p[P_SMIX] = 120; p[P_SFOCUS] = 90; p[P_SWARP] = k == 1 ? 40 : 0; p[P_SSLIDE] = k == 2 ? 90 : 40; p[P_STUNE] = k == 5 ? 0 : 127; p[P_SNOTES] = k == 4 ? 4 : 0; s.bad = 0;
+        for (int q = 0; q < 2; q++) { for (int j = 0; j < 3; j++) td_note_on(CH[q][j], 100); for (int b = 0; b < 500; b++) { st_t z = run(1, 0); s.bad += z.bad; if (b < 250) continue; const td_view_t *v = td_view();
+            for (int i = 0; i < TD_PARTIALS; i++) { double a = v->part_amp[i], best = 1e9, hz = v->part_hz[i]; if (a < 1e-3 || hz < 26) continue;
+                if (k == 4) { static const int PE[5] = {0, 2, 4, 7, 9}; double n = 69 + 12 * log2(hz / 440); for (int m = 0; m < 128; m++) for (int o = 0; o < 5; o++) if ((m - CH[q][0] + 120) % 12 == PE[o] && fabs(n - m) * 100 < best) best = fabs(n - m) * 100; }
+                else for (int j = 0; j < 3; j++) { double h = hz / (440 * pow(2, (CH[q][j] - 69) / 12.0)); double to = h >= 1 ? floor(h + 0.5) : pow(2, floor(log2(h) + 0.5)), c = fabs(1200 * log2(h / to)); if (c < best) best = c; }
+                all += a; if (best < 15) on += a; } } for (int j = 0; j < 3; j++) td_note_off(CH[q][j]); }
+        static const char *W[6] = {"on the chord", "WARP 40", "long SLIDE", "a saw", "PENTA", "TUNE 0"};
+        if (k < 5) CHECK(!s.bad && on > 0.85 * all && all > 0, "SPECTRA %s: %.0f %% in tune", W[k], 100 * on / all); else CHECK(!s.bad && on < 0.7 * all, "SPECTRA TUNE 0: as it was (%.0f %% happens to be)", 100 * on / all); }
     /* loops at each other */
     for (int k = 0; k < 5; k++) { fresh(); td_freeze(1); td_seed_begin(3); while (td_seed_step()) ; p[P_TWPAT] = k; p[P_TWGAIN] = -64; p[P_TWPHASE] = 63; p[P_TWPOS] = 40; run(300, 0); s = run(900, 0); CHECK(!s.bad && s.rms > 0.003, "twine %s alive after 7 s (rms %.3f)", param_word(&PARAM[P_TWPAT], k), s.rms); }
     /* keys only, release to silence */
