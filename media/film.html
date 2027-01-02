@@ -59,7 +59,7 @@ function screen(x, y, s, a, rot) { g.save(); g.globalAlpha = a; g.translate(x, y
   g.beginPath(); g.roundRect(-s / 2, -s / 2, s, s, r); g.clip(); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"; if (shot) g.drawImage(shot, -s / 2, -s / 2, s, s); const l = g.createLinearGradient(-s / 2, -s / 2, s * .2, s * .4); l.addColorStop(0, "rgba(255,255,255,.07)"); l.addColorStop(.5, "rgba(255,255,255,.018)"); l.addColorStop(.505, "rgba(255,255,255,0)"); g.fillStyle = l; g.fillRect(-s / 2, -s / 2, s, s); g.restore(); }
 window.FRAME = async (f, url = true) => {
   if (f < last) throw Error("only forwards"); while (last < f) physics(++last);
-  const t = f / FPS, si = SC.findIndex((q) => t < q[1]), s = SC[si], [a, b, li, side, title, say] = s, u = t - a, v = b - t, ink = li ? "#1b1918" : "#ece6da", hot = li ? "#6c1ad4" : "#ac72ff"; light = li; shot = await img(`/take/f/${String(f).padStart(5, "0")}.png`);
+  const t = f / FPS, si = SC.findIndex((q) => t < q[1]), s = SC[si], [a, b, li, side, title, say] = s, u = t - a, v = b - t, ink = li ? "#1b1918" : "#ece6da", hot = li ? "#66587e" : "#9e90b6"; light = li; shot = await img(`/take/f/${String(f).padStart(5, "0")}.png`);
   // the sheet changes as ink floods it from where the hand last was
   g.globalAlpha = 1; g.drawImage(PAPER[li], 0, 0);
   if (side === "none") {

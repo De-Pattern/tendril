@@ -22,7 +22,7 @@ static const param_t PARAM[P_N] = {
     {"REVERSE", 0, 127, 0, F_PCT, 76, 0}, {"PITCH", -24, 24, 0, F_SEMI, 77, 0},
     {"PULL", -64, 63, 0, F_BI, 80, 0}, {"SHADE", -64, 63, 0, F_BI, 81, 0}, {"LEAN", -64, 63, 0, F_BI, 82, 0},
     {"TWINE", 0, 4, 0, F_LIST, 83, "RING\0PAIRS\0ROOT\0KNOT\0PREY\0"},
-    {"X", 0, 127, 64, F_PCT, 12, 0}, {"Y", 0, 127, 64, F_PCT, 13, 0}, {"SEED", 0, 127, 0, F_PCT, 84, 0},
+    {"X", 0, 127, 64, F_PCT, 12, 0}, {"Y", 0, 127, 64, F_PCT, 13, 0}, {"ROLL", 0, 127, 0, F_PCT, 84, 0},
     {"PATH", 0, 127, 0, F_PCT, 85, 0}, {"DRAG", 0, 127, 0, F_PCT, 86, 0},
     {"FLUTTER", 0, 127, 0, F_PCT, 102, 0}, {"SWELL", 0, 127, 0, F_PCT, 103, 0}, {"BITE", 0, 127, 0, F_PCT, 104, 0},
     {"RATTLE", 0, 127, 0, F_PCT, 105, 0}, {"GROWL", 0, 127, 0, F_PCT, 106, 0},

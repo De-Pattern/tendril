@@ -50,7 +50,7 @@ export const PARAMS = [
   {"n":"TWINE","lo":0,"hi":4,"def":0,"fmt":3,"cc":83,"list":["RING","PAIRS","ROOT","KNOT","PREY"]},
   {"n":"X","lo":0,"hi":127,"def":64,"fmt":0,"cc":12},
   {"n":"Y","lo":0,"hi":127,"def":64,"fmt":0,"cc":13},
-  {"n":"SEED","lo":0,"hi":127,"def":0,"fmt":0,"cc":84},
+  {"n":"ROLL","lo":0,"hi":127,"def":0,"fmt":0,"cc":84},
   {"n":"PATH","lo":0,"hi":127,"def":0,"fmt":0,"cc":85},
   {"n":"DRAG","lo":0,"hi":127,"def":0,"fmt":0,"cc":86},
   {"n":"FLUTTER","lo":0,"hi":127,"def":0,"fmt":0,"cc":102},

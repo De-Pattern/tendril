@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[1]; OUT = ROOT / "web/site"; BR = ROOT / "docs/brand"
-INK, EGG, PURPLE, PURPLE_L, BONE = (20, 19, 21), (236, 229, 216), (172, 114, 255), (108, 26, 212), (239, 235, 227)
+INK, EGG, PURPLE, PURPLE_L, BONE = (20, 19, 21), (236, 229, 216), (158, 144, 182), (102, 88, 126), (239, 235, 227)
 
 def strand(S=2048):
     """coverage of the strand, cropped to its bounds"""

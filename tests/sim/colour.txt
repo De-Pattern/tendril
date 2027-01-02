@@ -1,0 +1,21 @@
+# COLOUR: slate, or wine, on both screens
+wait 2200
+tap GLO
+turn SELECT 2
+turn K2 1
+wait 150
+shot set-wine.png
+tap HOME
+wait 1600
+turn K1 12
+wait 220
+turn K2 -14
+wait 160
+shot clay-wine.png
+tap GLO
+turn SELECT -2
+turn K1 1
+wait 150
+tap HOME
+wait 1600
+shot clay-wine-light.png

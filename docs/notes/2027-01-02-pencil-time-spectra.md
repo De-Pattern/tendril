@@ -26,3 +26,4 @@ The hatched stems of this morning were not wanted: back to the first strands and
 - Film recorded again and drawn again; thumbnail shows the tendril; the collage has sixteen screens.
 - Still never run on a real FM-1.
 - **Purple** instead of blue, asked for before 0.2 went live: screen, site, logo, icons, film, pictures.
+- **Colour, chosen from eight purples**: a grey purple (SLATE) is the standard; WINE is a setting (COLOUR, GLO row 3). PATH's SEED knob is now ROLL: two knobs had one name.

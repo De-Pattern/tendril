@@ -11,9 +11,10 @@ static float sc_t;
 
 static void theme(void)
 {
-    static const col_t LD[4] = {{168, 104, 255}, {172, 176, 164}, {184, 166, 152}, {160, 168, 178}}, LL[4] = {{108, 26, 212}, {92, 100, 86}, {122, 96, 80}, {84, 94, 108}};
+    static const col_t LD[4] = {{158, 144, 182}, {172, 176, 164}, {184, 166, 152}, {160, 168, 178}}, LL[4] = {{102, 88, 126}, {92, 100, 86}, {122, 96, 80}, {84, 94, 108}};
     int i, l = gs.g[G_LIGHT];
     for (i = 0; i < 4; i++) TH.loop[i] = l ? LL[i] : LD[i];
+    if (gs.g[G_TINT]) TH.loop[0] = l ? (col_t){118, 20, 50} : (col_t){184, 54, 92};   /* WINE */
     TH.rec = l ? (col_t){204, 34, 30} : (col_t){255, 66, 54};
     if (l) { TH.bg0 = (col_t){238, 234, 226}; TH.bg1 = (col_t){214, 207, 195}; TH.ink = (col_t){38, 34, 30}; TH.dim = (col_t){132, 124, 114}; TH.line = (col_t){196, 188, 176}; TH.fib = (col_t){150, 138, 122}; TH.cold = (col_t){66, 74, 82}; TH.pin = (col_t){120, 112, 104}; TH.shade = 90; }
     else { TH.bg0 = (col_t){24, 23, 24}; TH.bg1 = (col_t){10, 10, 11}; TH.ink = (col_t){236, 230, 220}; TH.dim = (col_t){124, 118, 110}; TH.line = (col_t){46, 45, 46}; TH.fib = (col_t){222, 213, 197}; TH.cold = (col_t){196, 204, 206}; TH.pin = (col_t){196, 190, 180}; TH.shade = 170; }

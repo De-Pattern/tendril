@@ -13,12 +13,12 @@ static int16_t body[TD_BODY_N] __attribute__((section(".pool")));
 static int16_t verb[TD_VERB_N] __attribute__((section(".pool")));
 
 /* ------------------------------------------------------------------ state --- */
-enum { G_LIGHT, G_LAMPS, G_CHAN, G_CCOUT, G_BLE, G_HOST, G_OCT, G_INLEVEL, G_KEYLT, G_N };
+enum { G_LIGHT, G_LAMPS, G_CHAN, G_CCOUT, G_BLE, G_HOST, G_OCT, G_INLEVEL, G_KEYLT, G_TINT, G_N };
 static const param_t GLOB[G_N] = {
     {"SCREEN", 0, 1, 0, F_LIST, 0, "DARK\0LIGHT\0"}, {"LIGHTS", 0, 4, 2, F_LIST, 0, "OFF\0LOW\0MID\0HIGH\0FULL\0"},
     {"CHANNEL", 0, 16, 0, F_LIST, 0, "ALL\0" "1\0" "2\0" "3\0" "4\0" "5\0" "6\0" "7\0" "8\0" "9\0" "10\0" "11\0" "12\0" "13\0" "14\0" "15\0" "16\0"},
     {"KNOB OUT", 0, 1, 1, F_LIST, 0, "OFF\0ON\0"}, {"BT", 0, 2, 1, F_LIST, 0, "OFF\0MIDI\0AUDIO\0"}, {"USB", 0, 1, 0, F_LIST, 0, "DEVICE\0HOST\0"},
-    {"OCTAVE", -2, 2, 0, F_INT, 0, 0}, {"USB IN", 0, 1, 1, F_LIST, 0, "OFF\0ON\0"}, {"KEYS", 0, 1, 1, F_LIST, 0, "DARK\0LIT\0"},
+    {"OCTAVE", -2, 2, 0, F_INT, 0, 0}, {"USB IN", 0, 1, 1, F_LIST, 0, "OFF\0ON\0"}, {"KEYS", 0, 1, 1, F_LIST, 0, "DARK\0LIT\0"}, {"COLOUR", 0, 1, 0, F_LIST, 0, "SLATE\0WINE\0"},
 };
 static struct { uint32_t magic; int16_t g[G_N], patch; } gs;
 static int16_t P[P_N], eff[P_N];
@@ -300,7 +300,7 @@ static const page_t PAGE[PG_N] = {
     {"SPECTRA", B_FX, 2, {{P_SMIX, P_SFOCUS, P_SSLIDE, P_SWARP}, {P_SSHIFT, P_SODD, NO, NO}}},
     {"SPACE", B_FX, 2, {{P_RMIX, P_RSIZE, P_RDAMP, P_DRIVE}, {P_TILT, P_LEVEL, P_DRY, NO}}},
     {"SEQ", B_SEQ, 4, {{P_SQMODE, P_SQRATE, P_SQLEN, P_SQGATE}, {STEPP(0), STEPP(1), STEPP(2), STEPP(3)}, {P_SQBRANCH, P_SQSCALE, P_TEMPO, P_SQDEST}, {P_SQADD, P_SQSHAPE, P_SQXOR, P_SQAND}}},
-    {"SETTINGS", B_GLO, 3, {{GL(G_LIGHT), GL(G_LAMPS), GL(G_BLE), GL(G_HOST)}, {GL(G_KEYLT), GL(G_INLEVEL), GL(G_CHAN), GL(G_CCOUT)}, {GL(G_OCT), NO, NO, NO}}},
+    {"SETTINGS", B_GLO, 3, {{GL(G_LIGHT), GL(G_LAMPS), GL(G_BLE), GL(G_HOST)}, {GL(G_KEYLT), GL(G_INLEVEL), GL(G_CHAN), GL(G_CCOUT)}, {GL(G_OCT), GL(G_TINT), NO, NO}}},
 };
 static const param_t STEPQ[4] = {{"NOTE", -14, 28, 0, F_INT, 0, 0}, {"BITS", 0, 255, 0, F_BITS, 0, 0}, {"CORD A", 0, 16, 0, F_INT, 0, 0}, {"CORD B", 0, 16, 0, F_INT, 0, 0}};
 static struct {
